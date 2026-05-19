@@ -102,55 +102,55 @@ export const BookedEventsUI = ({
         onPressCard={() => onPressCard(item)}
         showRsvpButton={false}
         footerContent={
-          <View style={styles.ticketInfoContent}>
-            <View style={styles.ticketInfoRow}>
-              <Text style={styles.infoLabel}>Tickets booked</Text>
-              <Text style={styles.infoValue}>{item.ticketCount}</Text>
-            </View>
-            <View style={styles.ticketInfoRow}>
-              <Text style={styles.infoLabel}>Total paid</Text>
-              <Text style={styles.infoValue}>${item.totalPaid}</Text>
-            </View>
-            <View style={styles.ticketInfoRow}>
-              <Text style={styles.infoLabel}>Status</Text>
-              <Text style={styles.infoValue}>{item.status}</Text>
-            </View>
-            <View style={styles.ticketInfoRow}>
-              <Text style={styles.infoLabel}>Booked on</Text>
-              <Text style={styles.infoValue}>
-                {item.createdAt?.toDate?.()?.toLocaleDateString?.() || "N/A"}
-              </Text>
-            </View>
-            {dietaryLine ? (
+          <View style={styles.splitFooterContainer}>
+            {/* Left Column: Data Rows */}
+            <View style={styles.leftDataColumn}>
               <View style={styles.ticketInfoRow}>
-                <Text style={styles.infoLabel}>Dietary</Text>
-                <Text style={[styles.infoValue, styles.infoValuePlain]}>
-                  {dietaryLine}
+                <Text style={styles.infoLabel}>Tickets booked</Text>
+                <Text style={styles.infoValue}>{item.ticketCount}</Text>
+              </View>
+              <View style={styles.ticketInfoRow}>
+                <Text style={styles.infoLabel}>Total paid</Text>
+                <Text style={styles.infoValue}>${item.totalPaid}</Text>
+              </View>
+              <View style={styles.ticketInfoRow}>
+                <Text style={styles.infoLabel}>Status</Text>
+                <Text style={styles.infoValue}>{item.status}</Text>
+              </View>
+              <View style={styles.ticketInfoRow}>
+                <Text style={styles.infoLabel}>Booked on</Text>
+                <Text style={styles.infoValue}>
+                  {item.createdAt?.toDate?.()?.toLocaleDateString?.() || "N/A"}
                 </Text>
               </View>
+            </View>
+
+            {/* Right Column: Cancel Action */}
+            {onCancelBooking ? (
+                <View style={styles.rightActionColumn}>
+                  <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Cancel booking"
+                      onPress={() => confirmCancel(item)}
+                      disabled={isCancelling}
+                      style={({ pressed }) => [
+                        styles.cancelBtnSide,
+                        pressed && styles.cancelBtnPressed,
+                        isCancelling && styles.cancelBtnDisabled,
+                      ]}
+                  >
+                    {isCancelling ? (
+                        <ActivityIndicator size="small" color={colors.textOnSecondary} />
+                    ) : (
+                        <Text style={styles.cancelBtnTextSide}>Cancel</Text>
+                    )}
+                  </Pressable>
+                </View>
             ) : null}
           </View>
         }
       />
-      {onCancelBooking ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Cancel booking"
-          onPress={() => confirmCancel(item)}
-          disabled={isCancelling}
-          style={({ pressed }) => [
-            styles.cancelBtn,
-            pressed && styles.cancelBtnPressed,
-            isCancelling && styles.cancelBtnDisabled,
-          ]}
-        >
-          {isCancelling ? (
-            <ActivityIndicator size="small" color={colors.textOnSecondary} />
-          ) : (
-            <Text style={styles.cancelBtnText}>Cancel booking</Text>
-          )}
-        </Pressable>
-      ) : null}
+
     </View>
   );
   };
@@ -246,4 +246,29 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     fontSize: 14,
   },
+  splitFooterContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingTop: 8,
+  },
+  leftDataColumn: {
+    flex: 1, // Takes up all available space on the left side
+    paddingRight: 12,
+  },
+  rightActionColumn: {
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  cancelBtnSide: {
+    paddingVertical: 14,
+    paddingHorizontal: 20,
+    borderRadius: 12,
+    backgroundColor: '#FF3B30', // Adjust to match your theme's error color scheme
+  },
+  cancelBtnTextSide: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#FFFFFF',
+  }
 });

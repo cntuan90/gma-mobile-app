@@ -1,5 +1,6 @@
 import { FirebaseFirestoreTypes } from "@react-native-firebase/firestore";
 import type { NotificationSettings } from "./notificationSettings";
+import {ReactNode} from "react";
 
 export type Category = "all" | "connect" | "grow" | "thrive";
 
@@ -44,6 +45,8 @@ export type EventDoc = {
   location: FirebaseFirestoreTypes.GeoPoint;
   image: string; // URL string
   type: "free" | "paid";
+  interestTags: string[];
+  category: Category;
 
   // --- Date & Time ---
   dateTime: FirebaseFirestoreTypes.Timestamp;
@@ -75,17 +78,35 @@ export type EventDoc = {
   updatedAt?: FirebaseFirestoreTypes.Timestamp;
 };
 
+export type EventCardPreview = Pick<
+    EventDoc,
+    'id' | 'title' | 'image' | 'dateTime' | 'address'
+>;
+
+export interface EventCardProps {
+  event: EventDoc | EventCardPreview;
+  onPressCard?: () => void;
+  onPressRsvp?: () => void;
+  onPressBookmark?: () => void;
+  showBookmark?: boolean;
+  bookmarked?: boolean;
+  footerContent?: ReactNode;
+  showRsvpButton?: boolean;
+}
+
 export type LearningDoc = {
   id: string;
   title: string;
   duration: string;
   description?: string;
+  /** HTTPS thumbnail for list/cards (Firebase Storage download URL). */
   thumbnailUrl?: string;
-  videoId?: string;
-  cloudinaryPublicId?: string;
+  /** HTTPS URL for the main video (Firebase Storage download URL). */
+  videoDownloadUrl?: string;
+  /** HTTPS URL for PDFs or other attachments. */
+  attachmentDownloadUrl?: string;
   accessType: "free" | "paid";
   isBookmarked: boolean;
-  fileId?: string;
   interestTags?: string[];
 
   // --- Metadata ---
@@ -209,28 +230,6 @@ export const EVENT_CATEGORIES = [
     ],
   },
 ] as const;
-
-// Extracts the individual item shape
-export type EventItem = {
-  id: number;
-  name: string;
-};
-
-// Extracts the Category names: "Connect" | "Grow" | "Thrive"
-export type CategoryName = (typeof EVENT_CATEGORIES)[number]["category"];
-
-// Extracts the Focus strings: "Social & Cultural" | etc.
-export type CategoryFocus = (typeof EVENT_CATEGORIES)[number]["focus"];
-
-// Defines the structure for a single top-level category object
-export type EventCategoryGroup = {
-  readonly category: CategoryName;
-  readonly focus: CategoryFocus;
-  readonly items: readonly EventItem[];
-};
-
-// Represents the available payment methods in the application.
-export type PaymentMethod = "card" | "apple" | "google" | "afterpay";
 
 /** Stored on booking documents; cancelled rows are hidden in the app. */
 export type BookingStatus = "confirmed" | "cancelled";
