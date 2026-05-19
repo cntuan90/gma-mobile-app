@@ -13,6 +13,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import QRCode from "react-native-qrcode-svg";
 
 interface Props {
   event: any;
@@ -21,6 +22,8 @@ interface Props {
   onBookmark: () => void;
   onBack: () => void;
   onBook: () => void;
+  isBooked: boolean;
+  ticketQrValue?: string | null;
 }
 
 /**
@@ -31,6 +34,7 @@ interface Props {
  * @param onBookmark - Bookmark toggle callback.
  * @param onBack - Back navigation callback.
  * @param onBook - Booking action callback.
+ * @param isBooked - check navigation coming from event feed or my booking
  * @throws {never} UI delegates side effects to callbacks.
  * @Returns {React.JSX.Element} Event detail screen.
  */
@@ -41,6 +45,8 @@ export default function EventDetailUI({
   onBookmark,
   onBack,
   onBook,
+  isBooked,
+  ticketQrValue,
 }: Props) {
   // If the loading var is true, show the spinner instruction instead of the screen.
   if (loading || !event) {
@@ -96,22 +102,44 @@ export default function EventDetailUI({
             {event.description || "No description provided."}
           </Text>
 
-          <View style={styles.accessRow}>
-            <Ionicons
-              name="pricetag-outline"
-              size={20}
-              color={colors.saveBtnTextColor}
-            />
-            <Text style={styles.accessText}>{getAccessText()}</Text>
-          </View>
+          {!isBooked && (
+              <View style={styles.accessRow}>
+                <Ionicons
+                    name="pricetag-outline"
+                    size={20}
+                    color={colors.saveBtnTextColor}
+                />
+                <Text style={styles.accessText}>{getAccessText()}</Text>
+              </View>
+          )}
+
+          {isBooked && (
+            <View style={styles.qrSection}>
+              <Text style={styles.qrTitle}>Your entry ticket</Text>
+              <Text style={styles.qrSubtitle}>
+                Show this QR code at the event for check-in.
+              </Text>
+              {ticketQrValue ? (
+                <View style={styles.qrCard}>
+                  <QRCode value={ticketQrValue} size={200} />
+                </View>
+              ) : (
+                <Text style={styles.qrUnavailable}>
+                  Ticket QR is not available for this booking.
+                </Text>
+              )}
+            </View>
+          )}
         </View>
       </ScrollView>
 
-      <View style={styles.bottomBar}>
-        <TouchableOpacity style={styles.bookButton} onPress={onBook}>
-          <Text style={styles.bookButtonText}>RSVP / Book Now</Text>
-        </TouchableOpacity>
-      </View>
+      {!isBooked &&
+          <View style={styles.bottomBar}>
+            <TouchableOpacity style={styles.bookButton} onPress={onBook}>
+              <Text style={styles.bookButtonText}>RSVP / Book Now</Text>
+            </TouchableOpacity>
+          </View>
+      }
     </SafeAreaView>
   );
 }
@@ -192,5 +220,35 @@ const styles = StyleSheet.create({
     color: colors.textOnPrimary,
     fontSize: 18,
     fontWeight: "bold",
+  },
+
+  qrSection: {
+    alignItems: "center",
+    paddingBottom: 24,
+  },
+  qrTitle: {
+    fontSize: 20,
+    fontWeight: "700",
+    color: colors.saveBtnTextColor,
+    marginBottom: 6,
+  },
+  qrSubtitle: {
+    fontSize: 14,
+    color: colors.darkGrey,
+    textAlign: "center",
+    marginBottom: 16,
+    paddingHorizontal: 8,
+  },
+  qrCard: {
+    padding: 16,
+    borderRadius: 16,
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: colors.lightGrey,
+  },
+  qrUnavailable: {
+    fontSize: 14,
+    color: colors.darkGrey,
+    textAlign: "center",
   },
 });

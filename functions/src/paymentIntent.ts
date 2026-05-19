@@ -188,7 +188,7 @@ export const createPaymentIntent = onRequest(
         const event = snap.data() as EventTicketData;
         assertTicketAvailability(event, ticketCount);
 
-        // TODO: might need to check user membership status again in backend to calculate the amount
+        // TODO: might need to check user membership status
         // amountMinor = computeEventAmountMinor(event, ticketCount);
 
         metadata.eventId = eventId;

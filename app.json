@@ -12,7 +12,7 @@
     },
     "android": {
       "package": "com.gma.grow",
-      "versionCode": 7,
+      "versionCode": 12,
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/gma-app-logo.png",
         "backgroundColor": "#FBF0E4"
@@ -22,7 +22,8 @@
         "ACCESS_FINE_LOCATION",
         "FOREGROUND_SERVICE",
         "FOREGROUND_SERVICE_LOCATION",
-        "com.android.vending.BILLING"
+        "com.android.vending.BILLING",
+        "CAMERA"
       ],
       "googleServicesFile": "./google-services.json",
       "intentFilters": [
@@ -47,6 +48,12 @@
     },
     "plugins": [
       "expo-router",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow GMA Connect to access your camera to scan event tickets."
+        }
+      ],
       "@react-native-firebase/auth",
       "expo-splash-screen",
       "@react-native-google-signin/google-signin",
@@ -64,6 +71,9 @@
     },
     "ios": {
       "bundleIdentifier": "com.gma.grow",
+      "infoPlist": {
+        "NSCameraUsageDescription": "Allow GMA Connect to access your camera to scan event tickets."
+      },
       "associatedDomains": [
         "applinks:kit300-p4-gma.firebaseapp.com",
         "applinks:kit300-p4-gma.web.app"

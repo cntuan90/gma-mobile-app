@@ -143,7 +143,11 @@ export default function BookedEventsRoute() {
       onPressCard={(item: any) =>
         router.push({
           pathname: "/event/event-details",
-          params: { id: item.eventId },
+          params: {
+            id: item.eventId,
+            isBooked: "true",
+            bookingId: item.id,
+          },
           } as any)
       }
     />

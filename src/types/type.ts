@@ -1,5 +1,6 @@
 import { FirebaseFirestoreTypes } from "@react-native-firebase/firestore";
 import type { NotificationSettings } from "./notificationSettings";
+import {ReactNode} from "react";
 
 export type Category = "all" | "connect" | "grow" | "thrive";
 
@@ -44,6 +45,8 @@ export type EventDoc = {
   location: FirebaseFirestoreTypes.GeoPoint;
   image: string; // URL string
   type: "free" | "paid";
+  interestTags: string[];
+  category: Category;
 
   // --- Date & Time ---
   dateTime: FirebaseFirestoreTypes.Timestamp;
@@ -74,6 +77,22 @@ export type EventDoc = {
   createdAt?: FirebaseFirestoreTypes.Timestamp;
   updatedAt?: FirebaseFirestoreTypes.Timestamp;
 };
+
+export type EventCardPreview = Pick<
+    EventDoc,
+    'id' | 'title' | 'image' | 'dateTime' | 'address'
+>;
+
+export interface EventCardProps {
+  event: EventDoc | EventCardPreview;
+  onPressCard?: () => void;
+  onPressRsvp?: () => void;
+  onPressBookmark?: () => void;
+  showBookmark?: boolean;
+  bookmarked?: boolean;
+  footerContent?: ReactNode;
+  showRsvpButton?: boolean;
+}
 
 export type LearningDoc = {
   id: string;
@@ -211,28 +230,6 @@ export const EVENT_CATEGORIES = [
     ],
   },
 ] as const;
-
-// Extracts the individual item shape
-export type EventItem = {
-  id: number;
-  name: string;
-};
-
-// Extracts the Category names: "Connect" | "Grow" | "Thrive"
-export type CategoryName = (typeof EVENT_CATEGORIES)[number]["category"];
-
-// Extracts the Focus strings: "Social & Cultural" | etc.
-export type CategoryFocus = (typeof EVENT_CATEGORIES)[number]["focus"];
-
-// Defines the structure for a single top-level category object
-export type EventCategoryGroup = {
-  readonly category: CategoryName;
-  readonly focus: CategoryFocus;
-  readonly items: readonly EventItem[];
-};
-
-// Represents the available payment methods in the application.
-export type PaymentMethod = "card" | "apple" | "google" | "afterpay";
 
 /** Stored on booking documents; cancelled rows are hidden in the app. */
 export type BookingStatus = "confirmed" | "cancelled";

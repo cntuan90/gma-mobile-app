@@ -15,6 +15,7 @@ import * as Linking from "expo-linking";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useState } from "react";
 import { Alert } from "react-native";
+import {FirebaseAuthTypes} from "@react-native-firebase/auth";
 
 function paymentIntentIdFromClientSecret(clientSecret: string): string {
   const idx = clientSecret.indexOf("_secret_");
@@ -47,6 +48,86 @@ export default function PaymentScreen() {
     dietaryOtherNote: String(params.dietaryOtherNote ?? ""),
   };
 
+  const handleStorage = async (bookingId: string, user: FirebaseAuthTypes.User, amountMinor: number, stripePaymentIntentId?: string | null) => {
+    try{
+      if (paymentData.type === "event" && paymentData.eventId) {
+        let dietaryTags: string[] = [];
+        try {
+          dietaryTags = JSON.parse(paymentData.dietaryTagsJson) as string[];
+          if (!Array.isArray(dietaryTags)) dietaryTags = [];
+        } catch {
+          dietaryTags = [];
+        }
+        const dietaryOtherSelected = paymentData.dietaryOtherSelected === "1";
+        const otherTrim = paymentData.dietaryOtherNote.trim();
+        const summaryParts: string[] = [...dietaryTags];
+        if (dietaryOtherSelected) {
+          summaryParts.push(otherTrim ? `Other: ${otherTrim}` : "Other");
+        }
+        const dietarySummary = summaryParts.length ? summaryParts.join(", ") : "";
+
+        const dietaryFields: Record<string, unknown> = {};
+        if (dietaryTags.length) dietaryFields.dietaryTags = [...dietaryTags];
+        if (dietaryOtherSelected && otherTrim) {
+          dietaryFields.dietaryOtherNote = otherTrim;
+        }
+        if (dietarySummary) dietaryFields.dietaryRequirements = dietarySummary;
+
+        const userBookingsRef = collection(db, "users", user.uid, "bookings");
+        const docRef = await addDoc(userBookingsRef, {
+          eventId: paymentData.eventId,
+          eventTitle: paymentData.title,
+          ticketCount: Number.parseInt(paymentData.ticketCount, 10) || 1,
+          totalPaid: amountMinor / 100,
+          status: "confirmed",
+          paymentProvider: "stripe",
+          stripePaymentIntentId: stripePaymentIntentId || null,
+          createdAt: serverTimestamp(),
+          ...(Object.keys(dietaryFields).length ? dietaryFields : {}),
+          event: {
+            title: paymentData.title,
+            image: paymentData.image,
+            dateTime: paymentData.time,
+            address: paymentData.location,
+          },
+        });
+        bookingId = docRef.id;
+      }
+
+      router.replace({
+        pathname: "/event/confirmation",
+        params: {
+          title: paymentData.title,
+          totalCost: `$${Number.parseFloat(paymentData.price.replace(/[^0-9.]/g, "")).toFixed(2)}`,
+          ticketType: paymentData.ticketType,
+          bookingId,
+          time:
+              paymentData.type === "event"
+                  ? paymentData.time
+                  : "Membership activated",
+          location:
+              paymentData.type === "event"
+                  ? paymentData.location
+                  : "Digital membership",
+          image:
+              paymentData.type === "event"
+                  ? paymentData.image
+                  : "https://via.placeholder.com/600x400.png?text=Membership",
+          ticketCount:
+              paymentData.type === "event" ? paymentData.ticketCount : "1",
+          type: paymentData.type,
+          benefits: paymentData.benefits,
+          eventId: paymentData.eventId,
+        },
+      } as any);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Something went wrong.";
+      Alert.alert("Payment error", msg);
+    } finally {
+      setProcessing(false);
+    }
+  }
+
   const handlePayment = async () => {
     const user = auth.currentUser;
     if (!user) {
@@ -63,7 +144,13 @@ export default function PaymentScreen() {
     }
 
     const amountMinor = priceStringToMinorUnits(paymentData.price);
-    if (amountMinor < 1) {
+
+    if (amountMinor === 0) {
+      let bookingId = `PAY-${Date.now()}`;
+
+      await handleStorage(bookingId, user, amountMinor, null)
+      return
+    } else if (amountMinor < 1) {
       Alert.alert("Error", "Invalid amount for checkout.");
       return;
     }
@@ -135,77 +222,8 @@ export default function PaymentScreen() {
 
       const stripePaymentIntentId = paymentIntentIdFromClientSecret(clientSecret);
       let bookingId = stripePaymentIntentId || `PAY-${Date.now()}`;
+      await handleStorage(bookingId, user, amountMinor, stripePaymentIntentId)
 
-      if (paymentData.type === "event" && paymentData.eventId) {
-        let dietaryTags: string[] = [];
-        try {
-          dietaryTags = JSON.parse(paymentData.dietaryTagsJson) as string[];
-          if (!Array.isArray(dietaryTags)) dietaryTags = [];
-        } catch {
-          dietaryTags = [];
-        }
-        const dietaryOtherSelected = paymentData.dietaryOtherSelected === "1";
-        const otherTrim = paymentData.dietaryOtherNote.trim();
-        const summaryParts: string[] = [...dietaryTags];
-        if (dietaryOtherSelected) {
-          summaryParts.push(otherTrim ? `Other: ${otherTrim}` : "Other");
-        }
-        const dietarySummary = summaryParts.length ? summaryParts.join(", ") : "";
-
-        const dietaryFields: Record<string, unknown> = {};
-        if (dietaryTags.length) dietaryFields.dietaryTags = [...dietaryTags];
-        if (dietaryOtherSelected && otherTrim) {
-          dietaryFields.dietaryOtherNote = otherTrim;
-        }
-        if (dietarySummary) dietaryFields.dietaryRequirements = dietarySummary;
-
-        const userBookingsRef = collection(db, "users", user.uid, "bookings");
-        const docRef = await addDoc(userBookingsRef, {
-          eventId: paymentData.eventId,
-          eventTitle: paymentData.title,
-          ticketCount: Number.parseInt(paymentData.ticketCount, 10) || 1,
-          totalPaid: amountMinor / 100,
-          status: "confirmed",
-          paymentProvider: "stripe",
-          stripePaymentIntentId: stripePaymentIntentId || null,
-          createdAt: serverTimestamp(),
-          ...(Object.keys(dietaryFields).length ? dietaryFields : {}),
-          event: {
-            title: paymentData.title,
-            image: paymentData.image,
-            dateTime: paymentData.time,
-            address: paymentData.location,
-          },
-        });
-        bookingId = docRef.id;
-      }
-
-      router.replace({
-        pathname: "/event/confirmation",
-        params: {
-          title: paymentData.title,
-          totalCost: `$${Number.parseFloat(paymentData.price.replace(/[^0-9.]/g, "")).toFixed(2)}`,
-          ticketType: paymentData.ticketType,
-          bookingId,
-          time:
-            paymentData.type === "event"
-              ? paymentData.time
-              : "Membership activated",
-          location:
-            paymentData.type === "event"
-              ? paymentData.location
-              : "Digital membership",
-          image:
-            paymentData.type === "event"
-              ? paymentData.image
-              : "https://via.placeholder.com/600x400.png?text=Membership",
-          ticketCount:
-            paymentData.type === "event" ? paymentData.ticketCount : "1",
-          type: paymentData.type,
-          benefits: paymentData.benefits,
-          eventId: paymentData.eventId,
-        },
-      } as any);
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Something went wrong.";
       Alert.alert("Payment error", msg);

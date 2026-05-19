@@ -1,5 +1,6 @@
 import { useUser } from "@/hooks/useUser";
 import { auth, db } from "@/services/authService";
+import { isAdminRole } from "@/services/ticketService";
 import { colors } from "@/theme/ThemeProvider";
 import { Ionicons } from "@expo/vector-icons";
 import {
@@ -25,6 +26,8 @@ import { NotificationIcon, ProfileIcon } from "../../assets/icons";
  * @param showBack - When true, renders the back-arrow layout instead of the main layout.
  * @param showNotiAndProfile - When true, renders the notification and profile icon buttons.
  * @param showCheck - When true, renders the check action icons in the header.
+ * @param showQrScanner - When true and the user has admin role, shows the ticket scanner icon.
+ * @param onPressQrScanner - Callback when the QR scanner icon is pressed.
  */
 export function AppHeader({
   title = "GMA Connect",
@@ -33,9 +36,11 @@ export function AppHeader({
   onPressBack,
   onPressCheckPrimary,
   onPressCheckSecondary,
+  onPressQrScanner,
   showBack = false,
   showNotiAndProfile = true,
   showCheck = false,
+  showQrScanner = false,
 }: {
   title?: string;
   onPressNotifications?: () => void;
@@ -43,9 +48,11 @@ export function AppHeader({
   onPressBack?: () => void;
   onPressCheckPrimary?: () => void;
   onPressCheckSecondary?: () => void;
+  onPressQrScanner?: () => void;
   showBack?: boolean;
   showNotiAndProfile?: boolean;
   showCheck?: boolean;
+  showQrScanner?: boolean;
 }) {
   const router = useRouter();
   const { userDoc } = useUser();
@@ -109,6 +116,17 @@ export function AppHeader({
     }
   };
 
+  const handleQrScannerPress = () => {
+    if (onPressQrScanner) {
+      onPressQrScanner();
+    } else {
+      router.push("/qr-scanner" as any);
+    }
+  };
+
+  const showAdminScanner =
+    showQrScanner && isAdminRole(userDoc?.role);
+
   /**
    * @summary Navigates back in the navigation stack or calls the provided onPressBack override.
    */
@@ -165,6 +183,22 @@ export function AppHeader({
 
       {showNotiAndProfile && (
         <View style={styles.actions}>
+          {showAdminScanner ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Scan ticket QR code"
+              onPress={handleQrScannerPress}
+              style={styles.iconButton}
+              hitSlop={10}
+            >
+              <Ionicons
+                name="qr-code-outline"
+                size={26}
+                color={colors.primary}
+              />
+            </Pressable>
+          ) : null}
+
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Notifications"

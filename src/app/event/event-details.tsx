@@ -1,13 +1,22 @@
 import { logCustomEvent } from "@/components/utils";
 import { useBookmarks } from "@/context/GlobalContext";
 import EventDetailUI from "@/screens/event/event-details-UI"; // Default import will clean up other screens later.
-import { db } from "@/services/authService";
+import { auth, db } from "@/services/authService";
+import { buildTicketQrValue } from "@/services/ticketService";
 import { EventDoc } from "@/types/type";
-import { doc, getDoc } from "@react-native-firebase/firestore";
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  query,
+  where,
+  FirebaseFirestoreTypes,
+} from "@react-native-firebase/firestore";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
 import { Alert } from "react-native";
-import {useUser} from "@/hooks/useUser.ts";
+import { useUser } from "@/hooks/useUser.ts";
 
 /**
  * @summary Loads event details and bookmark state, then binds detail actions for the event UI.
@@ -18,7 +27,11 @@ export default function EventDetailScreen() {
   // Stores the navigation tool to allow moving between screens.
   const router = useRouter();
   // Catches the unique event ID from the navigation parameters and stores it in the eventId var.
-  const { id } = useLocalSearchParams();
+  const { id, isBooked, bookingId } = useLocalSearchParams();
+
+  const isBookedBool = isBooked === "true";
+  const bookingIdParam =
+    typeof bookingId === "string" ? bookingId : undefined;
   const { userDoc } = useUser();
   const eventId = id as string;
 
@@ -28,6 +41,7 @@ export default function EventDetailScreen() {
   // Stores the fetched event payload from Firestore and loading state.
   const [event, setEvent] = useState<EventDoc | null>(null);
   const [loading, setLoading] = useState(true);
+  const [ticketQrValue, setTicketQrValue] = useState<string | null>(null);
 
   // Whether this event id appears in bookmarkedIds (keeps Profile Bookmarks list in sync with detail screen).
   const isBookmarked = eventId ? !!bookmarkedIds[eventId] : false;
@@ -73,6 +87,89 @@ export default function EventDetailScreen() {
     };
   }, [eventId]);
 
+  useEffect(() => {
+    let mounted = true;
+
+    async function resolveTicketQr() {
+      if (!isBookedBool || !eventId) {
+        if (mounted) setTicketQrValue(null);
+        return;
+      }
+
+      const uid = auth.currentUser?.uid;
+      if (!uid) {
+        if (mounted) setTicketQrValue(null);
+        return;
+      }
+
+      try {
+        let resolvedBookingId = bookingIdParam;
+
+        if (!resolvedBookingId) {
+          const bookingsSnap = await getDocs(
+            query(
+              collection(db, "users", uid, "bookings"),
+              where("eventId", "==", eventId),
+            ),
+          );
+
+          const activeBooking = bookingsSnap.docs.find(
+            (snap: FirebaseFirestoreTypes.QueryDocumentSnapshot) => {
+            const status = String(snap.data()?.status ?? "").toLowerCase();
+            return status !== "cancelled" && status !== "canceled";
+            },
+          );
+
+          resolvedBookingId = activeBooking?.id;
+        }
+
+        if (!resolvedBookingId) {
+          if (mounted) setTicketQrValue(null);
+          return;
+        }
+
+        const bookingSnap = await getDoc(
+          doc(db, "users", uid, "bookings", resolvedBookingId),
+        );
+
+        if (!bookingSnap.exists()) {
+          if (mounted) setTicketQrValue(null);
+          return;
+        }
+
+        const booking = bookingSnap.data() as { eventId?: string; status?: string };
+        const status = String(booking.status ?? "").toLowerCase();
+        if (status === "cancelled" || status === "canceled") {
+          if (mounted) setTicketQrValue(null);
+          return;
+        }
+
+        if (booking.eventId && booking.eventId !== eventId) {
+          if (mounted) setTicketQrValue(null);
+          return;
+        }
+
+        if (mounted) {
+          setTicketQrValue(
+            buildTicketQrValue({
+              ticketId: resolvedBookingId,
+              eventId,
+              userId: uid,
+            }),
+          );
+        }
+      } catch (e) {
+        console.error("[event-details] ticket QR failed:", e);
+        if (mounted) setTicketQrValue(null);
+      }
+    }
+
+    void resolveTicketQr();
+    return () => {
+      mounted = false;
+    };
+  }, [isBookedBool, eventId, bookingIdParam]);
+
   // Stores the function instructions for the handleBookmark var.
   /**
    * @summary Toggles bookmark for the current event using global toggleBookmark (same as event cards).
@@ -82,7 +179,7 @@ export default function EventDetailScreen() {
   const handleBookmark = async () => {
     if (!event) return;
     try {
-      const wasBookmarked = !!bookmarkedIds[event.id];
+      const wasBookmarked = event?.id ? !!bookmarkedIds[event.id] : "";
       await toggleBookmark(event);
       if (!wasBookmarked) {
         void logCustomEvent(null, "event_bookmark", {
@@ -146,6 +243,8 @@ export default function EventDetailScreen() {
       onBookmark={handleBookmark}
       onBack={handleBack}
       onBook={handleBook}
+      isBooked={isBookedBool}
+      ticketQrValue={ticketQrValue}
     />
   );
 }

@@ -187,7 +187,7 @@ export default function HomeUI({ events, loading, onRefresh }: HomeUIProps) {
   if (loading && events.length === 0) {
     return (
       <SafeAreaView style={styles.safe}>
-        <AppHeader title="GMA Connect" />
+        <AppHeader title="GMA Connect" showQrScanner />
         <View style={styles.center}>
           <ActivityIndicator color={colors.primary} size="large" />
         </View>
@@ -197,11 +197,11 @@ export default function HomeUI({ events, loading, onRefresh }: HomeUIProps) {
 
   return (
     <SafeAreaView style={styles.safe}>
-      <AppHeader title="GMA Connect" showBack={false} />
+      <AppHeader title="GMA Connect" showBack={false} showQrScanner />
 
       <FlatList
         data={forYouEvents}
-        keyExtractor={(item) => item.id}
+        keyExtractor={(item) => `${item.id}_index`}
         contentContainerStyle={styles.listContent}
         refreshing={loading}
         onRefresh={onRefresh}

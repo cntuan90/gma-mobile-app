@@ -1,6 +1,6 @@
 import { formatDateTime } from "@/components/utils";
 import { colors } from "@/theme/ThemeProvider";
-import { EventDoc } from "@/types/type";
+import {EventCardProps, EventDoc} from "@/types/type";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import {
@@ -22,6 +22,8 @@ const RSVP_BOOK = "RSVP/Book";
  * @param onPressBookmark - Callback when the bookmark icon is tapped.
  * @param showBookmark - When true, renders the bookmark icon button.
  * @param bookmarked - When true, renders the bookmark as filled/active.
+ * @param footerContent - show content at the bottom of event card.
+ * @param showRsvpButton - show RSVP button.
  */
 export function EventCard({
   event,
@@ -32,16 +34,7 @@ export function EventCard({
   bookmarked = false,
   footerContent,
   showRsvpButton = true,
-}: {
-  event: EventDoc;
-  onPressCard?: () => void;
-  onPressRsvp?: () => void;
-  onPressBookmark?: () => void;
-  showBookmark?: boolean;
-  bookmarked?: boolean;
-  footerContent?: ReactNode;
-  showRsvpButton?: boolean;
-}) {
+}: EventCardProps) {
   return (
     <View style={styles.card}>
       <Pressable
@@ -96,8 +89,8 @@ export function EventCard({
             </Pressable>
           )}
         </ImageBackground>
+        {footerContent ? <View style={styles.footer}>{footerContent}</View> : null}
       </Pressable>
-      {footerContent ? <View style={styles.footer}>{footerContent}</View> : null}
     </View>
   );
 }
