@@ -1,9 +1,16 @@
 import { useBookmarks } from "@/context/GlobalContext";
 import { LearningScreenUI } from "@/screens/learning/learning-UI";
 import { db } from "@/services/authService";
+import {
+  normalizeHttpsUrl,
+  resolveLearningAttachmentUrl,
+} from "@/services/learningStorageUrls";
 import { LearningDoc } from "@/types/type";
 import type { FirebaseFirestoreTypes } from "@react-native-firebase/firestore";
-import { collection, getDocs } from "@react-native-firebase/firestore";
+import {
+  collection,
+  getDocsFromServer,
+} from "@react-native-firebase/firestore";
 import React, { useCallback, useEffect, useState } from "react";
 import { Alert, Linking } from "react-native";
 import { useUser } from "@/hooks/useUser.ts";
@@ -16,25 +23,20 @@ function mapLearningSnapshot(
     (doc: FirebaseFirestoreTypes.QueryDocumentSnapshot) => {
       const data = doc.data();
 
-      const publicId = String(data.cloudinaryPublicId || "");
-
-      let finalThumbnail = "";
-
-      if (data.thumbnailUrl?.trim()) {
-        finalThumbnail = data.thumbnailUrl.trim();
-      } else if (publicId) {
-        finalThumbnail = `https://res.cloudinary.com/${process.env.EXPO_PUBLIC_CLOUDINARY_CLOUD_NAME}/video/upload/${publicId}.jpg`;
-      }
+      const videoDownloadUrl = normalizeHttpsUrl(
+        String(data.videoDownloadUrl || ""),
+      );
 
       return {
         id: doc.id,
         title: String(data.title || "Untitled Content"),
         duration: String(data.duration || "0:00"),
-        thumbnailUrl: finalThumbnail,
+        thumbnailUrl: normalizeHttpsUrl(String(data.thumbnailUrl || "")),
         description: String(data.description || "No description available."),
-        videoId: String(data.videoId || ""),
-        cloudinaryPublicId: publicId,
-        fileId: String(data.fileId || ""),
+        videoDownloadUrl,
+        attachmentDownloadUrl: normalizeHttpsUrl(
+          String(data.attachmentDownloadUrl || ""),
+        ),
         accessType: data.accessType ?? "free",
         isBookmarked: !!bookmarkedIds[doc.id],
       } as LearningDoc;
@@ -64,7 +66,9 @@ export default function LearningRoute() {
       if (fromPullRefresh) setRefreshing(true);
       else setIsLoading(true);
       try {
-        const querySnapshot = await getDocs(collection(db, "learningVideos"));
+        const querySnapshot = await getDocsFromServer(
+          collection(db, "learningVideos"),
+        );
         setVideos(mapLearningSnapshot(querySnapshot, bookmarkedIds));
       } catch (error) {
         console.error("Error loading learningVideos:", error);
@@ -106,34 +110,13 @@ export default function LearningRoute() {
     setExpandedId((prev) => (prev === item.id ? null : item.id));
   };
 
-  const resolveLearningPdfUrl = (fileId: string) => {
-    const value = fileId.trim();
-    if (!value) return "";
+  const handleFilePress = async (item: LearningDoc) => {
+    const fileUrl = resolveLearningAttachmentUrl({
+      attachmentDownloadUrl: item.attachmentDownloadUrl,
+    });
 
-    if (/^https?:\/\//i.test(value)) {
-      return value;
-    }
-
-    if (/^res\.cloudinary\.com\//i.test(value)) {
-      return `https://${value}`;
-    }
-
-    const cloudName = process.env.EXPO_PUBLIC_CLOUDINARY_CLOUD_NAME;
-    if (!cloudName) return "";
-
-    const normalizedId = value.replace(/^\/+/, "").replace(/\.pdf$/i, "");
-    return `https://res.cloudinary.com/${cloudName}/raw/upload/${normalizedId}.pdf`;
-  };
-
-  const handleFilePress = async (fileId: string) => {
-    if (!fileId) {
-      Alert.alert("Error", "No file available.");
-      return;
-    }
-
-    const fileUrl = resolveLearningPdfUrl(fileId);
     if (!fileUrl) {
-      Alert.alert("Error", "Could not generate a valid file link.");
+      Alert.alert("Error", "No file available.");
       return;
     }
 

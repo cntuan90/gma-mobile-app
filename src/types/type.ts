@@ -80,12 +80,14 @@ export type LearningDoc = {
   title: string;
   duration: string;
   description?: string;
+  /** HTTPS thumbnail for list/cards (Firebase Storage download URL). */
   thumbnailUrl?: string;
-  videoId?: string;
-  cloudinaryPublicId?: string;
+  /** HTTPS URL for the main video (Firebase Storage download URL). */
+  videoDownloadUrl?: string;
+  /** HTTPS URL for PDFs or other attachments. */
+  attachmentDownloadUrl?: string;
   accessType: "free" | "paid";
   isBookmarked: boolean;
-  fileId?: string;
   interestTags?: string[];
 
   // --- Metadata ---

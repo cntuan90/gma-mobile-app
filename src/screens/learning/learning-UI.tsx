@@ -1,5 +1,6 @@
 import { AppHeader } from "@/components/AppHeader";
 import LearningCard from "@/components/LearningCard";
+import { normalizeHttpsUrl } from "@/services/learningStorageUrls";
 import { colors } from "@/theme/ThemeProvider";
 import { LearningDoc } from "@/types/type";
 import { Ionicons } from "@expo/vector-icons";
@@ -41,7 +42,7 @@ interface Props {
   expandedId: string | null;
   onBookmarkPress?: (id: string) => void;
   onCardPress?: (item: LearningDoc) => void;
-  onFilePress?: (url: string) => void;
+  onFilePress?: (item: LearningDoc) => void;
 }
 
 /**
@@ -211,8 +212,7 @@ export const LearningScreenUI: React.FC<Props> = ({
                   />
                 </TouchableOpacity>
 
-                {/* CLOUDINARY VIDEO PLAYER */}
-                <VideoPlayer publicId={item.cloudinaryPublicId || ""} />
+                <VideoPlayer videoUrl={item.videoDownloadUrl || ""} />
               </View>
 
               <View style={styles.infoSection}>
@@ -241,10 +241,10 @@ export const LearningScreenUI: React.FC<Props> = ({
                 </Text>
 
                 {/* File RESOURCE BUTTON */}
-                {item.fileId ? (
+                {normalizeHttpsUrl(item.attachmentDownloadUrl) ? (
                   <TouchableOpacity
                     style={styles.fileButton}
-                    onPress={() => onFilePress?.(item.fileId!)}
+                    onPress={() => onFilePress?.(item)}
                   >
                     <Ionicons
                       name="document-text"
