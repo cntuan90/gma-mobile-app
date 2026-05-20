@@ -90,6 +90,8 @@ export default function BookingRoute() {
 
   // Determines whether the event is free.
   const isFreeEvent = memberPrice === 0 && nonMemberPrice === 0;
+  const membersOnly =
+    !isFreeEvent || event?.ticketAccess === "members_only";
 
   // Check user membership
   const checkedPrice = userDoc?.membershipStatus == "active" ? memberPrice : nonMemberPrice;
@@ -121,6 +123,7 @@ export default function BookingRoute() {
           ticketCount: String(tickets),
           eventId: event.id,
           isFreeEvent: isFreeEvent ? "1" : "0",
+          membersOnly: membersOnly ? "1" : "0",
           title: event.title,
           time: event.dateTime ? formatDateTime(event.dateTime) : "Time TBD",
           location: event.address || "Location TBD",

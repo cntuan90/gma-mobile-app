@@ -27,6 +27,8 @@ export interface AttendeeFormState {
 
 export interface AttendeeDetailsUIProps {
   guestCount: number;
+  membersOnly: boolean;
+  guestMemberErrors: (string | null)[];
   eventTitle: string;
   eventTime: string;
   eventLocation: string;
@@ -46,6 +48,8 @@ export interface AttendeeDetailsUIProps {
  */
 export function AttendeeDetailsUI({
   guestCount,
+  membersOnly,
+  guestMemberErrors,
   eventTitle,
   eventTime,
   eventLocation,
@@ -84,6 +88,15 @@ export function AttendeeDetailsUI({
           </View>
         </View>
 
+        {membersOnly && (
+          <View style={styles.membersOnlyNotice}>
+            <Ionicons name="information-circle" size={20} color={colors.primary} />
+            <Text style={styles.membersOnlyNoticeText}>
+              Subscribers only — each guest must use the email on an active GMA membership.
+            </Text>
+          </View>
+        )}
+
         {attendees.map((attendee, index) => (
             <View key={index} style={styles.dietarySection}>
               <Text style={styles.sectionTitle}>
@@ -119,7 +132,11 @@ export function AttendeeDetailsUI({
 
               <Text style={styles.fieldLabel}>Email *</Text>
               <TextInput
-                style={[styles.fieldInput, styles.fieldInputSpaced]}
+                style={[
+                  styles.fieldInput,
+                  styles.fieldInputSpaced,
+                  guestMemberErrors[index] ? styles.fieldInputError : null,
+                ]}
                 placeholder="e.g. jane@example.com"
                 placeholderTextColor={colors.darkGrey}
                 value={attendee.email}
@@ -128,6 +145,9 @@ export function AttendeeDetailsUI({
                 autoCapitalize="none"
                 returnKeyType="done"
               />
+              {guestMemberErrors[index] ? (
+                <Text style={styles.fieldError}>{guestMemberErrors[index]}</Text>
+              ) : null}
 
               <Text style={[styles.sectionTitle, styles.dietaryHeading]}>
                 Dietary requirements (optional)
@@ -244,6 +264,21 @@ const styles = StyleSheet.create({
     color: colors.primary,
     fontWeight: "bold",
   },
+  membersOnlyNotice: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 10,
+    backgroundColor: colors.background,
+    borderRadius: 12,
+    padding: 14,
+    marginBottom: 20,
+  },
+  membersOnlyNoticeText: {
+    flex: 1,
+    fontSize: 14,
+    lineHeight: 20,
+    color: colors.saveBtnTextColor,
+  },
   dietarySection: {
     backgroundColor: colors.textOnPrimary,
     borderRadius: 15,
@@ -286,7 +321,17 @@ const styles = StyleSheet.create({
     color: colors.saveBtnTextColor,
   },
   fieldInputSpaced: {
-    marginBottom: 16,
+    marginBottom: 4,
+  },
+  fieldInputError: {
+    borderColor: colors.secondary,
+    borderWidth: 1,
+  },
+  fieldError: {
+    fontSize: 13,
+    color: colors.secondary,
+    marginBottom: 12,
+    lineHeight: 18,
   },
   checkboxRow: {
     flexDirection: "row",

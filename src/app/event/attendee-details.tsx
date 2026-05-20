@@ -38,6 +38,25 @@ function buildInitialAttendees(count: number): AttendeeFormState[] {
 /**
  * @summary Queries Firestore users collection by email to check registration + membershipStatus.
  */
+/** Active subscriber: registered user with membershipStatus === "active". */
+function isGuestActiveMember(lookup: {
+  isRegistered: boolean;
+  membershipStatus?: string;
+}): boolean {
+  return lookup.isRegistered && lookup.membershipStatus === "active";
+}
+
+function guestMemberErrorMessage(
+  lookup: { isRegistered: boolean; membershipStatus?: string },
+  guestLabel: string,
+): string | null {
+  if (isGuestActiveMember(lookup)) return null;
+  if (!lookup.isRegistered) {
+    return `${guestLabel}: no GMA account found for this email. Guests must be subscribed members.`;
+  }
+  return `${guestLabel}: is not an active subscriber. Only members can be added to this event.`;
+}
+
 async function lookupByEmail(email: string): Promise<{
   isRegistered: boolean;
   userId?: string;
@@ -69,6 +88,7 @@ export default function AttendeeDetailsRoute() {
   const ticketCount = Number(params.ticketCount ?? 2);
   const eventId = String(params.eventId ?? "");
   const isFreeEvent = params.isFreeEvent === "1";
+  const membersOnly = params.membersOnly === "1";
   const title = String(params.title ?? "");
   const time = String(params.time ?? "");
   const location = String(params.location ?? "");
@@ -92,6 +112,9 @@ export default function AttendeeDetailsRoute() {
     buildInitialAttendees(guestCount),
   );
   const [processing, setProcessing] = useState(false);
+  const [guestMemberErrors, setGuestMemberErrors] = useState<(string | null)[]>(
+    () => Array(guestCount).fill(null),
+  );
 
   const handleChangeField = (
     index: number,
@@ -103,6 +126,13 @@ export default function AttendeeDetailsRoute() {
       updated[index] = { ...updated[index], [field]: value };
       return updated;
     });
+    if (field === "email") {
+      setGuestMemberErrors((prev) => {
+        const updated = [...prev];
+        updated[index] = null;
+        return updated;
+      });
+    }
   };
 
   const handleToggleDietaryTag = (index: number, label: string) => {
@@ -172,6 +202,19 @@ export default function AttendeeDetailsRoute() {
       return;
     }
 
+    const seenEmails = new Set<string>();
+    for (let i = 0; i < attendees.length; i++) {
+      const normalized = attendees[i].email.toLowerCase().trim();
+      if (seenEmails.has(normalized)) {
+        Alert.alert(
+          "Duplicate email",
+          `Each guest must have a unique email address (Guest ${i + 1}).`,
+        );
+        return;
+      }
+      seenEmails.add(normalized);
+    }
+
     setProcessing(true);
 
     try {
@@ -179,6 +222,26 @@ export default function AttendeeDetailsRoute() {
       const lookupResults = await Promise.all(
         attendees.map((a) => lookupByEmail(a.email)),
       );
+
+      if (membersOnly) {
+        const errors = attendees.map((_, i) =>
+          guestMemberErrorMessage(
+            lookupResults[i],
+            guestCount === 1 ? "This guest" : `Guest ${i + 1}`,
+          ),
+        );
+        const firstError = errors.find((e) => e !== null);
+        if (firstError) {
+          setGuestMemberErrors(errors);
+          Alert.alert(
+            "Members only",
+            "This event is for subscribers only. Each guest must have an active GMA membership.\n\n" +
+              errors.filter(Boolean).join("\n"),
+          );
+          return;
+        }
+        setGuestMemberErrors(attendees.map(() => null));
+      }
 
       // Guest details only (booker is implied by the booking user)
       const validatedAttendees: AttendeeDetail[] = attendees.map((a, i) => {
@@ -192,11 +255,11 @@ export default function AttendeeDetailsRoute() {
             ? { dietaryOtherNote: otherTrim }
             : {}),
           isRegistered: lookupResults[i].isRegistered,
+          membershipStatus: isGuestActiveMember(lookupResults[i])
+            ? "active"
+            : lookupResults[i].membershipStatus ?? "inactive",
           ...(lookupResults[i].userId
             ? { userId: lookupResults[i].userId }
-            : {}),
-          ...(lookupResults[i].membershipStatus
-            ? { membershipStatus: lookupResults[i].membershipStatus }
             : {}),
         };
       });
@@ -300,6 +363,8 @@ export default function AttendeeDetailsRoute() {
   return (
     <AttendeeDetailsUI
       guestCount={guestCount}
+      membersOnly={membersOnly}
+      guestMemberErrors={guestMemberErrors}
       eventTitle={title}
       eventTime={time}
       eventLocation={location}
