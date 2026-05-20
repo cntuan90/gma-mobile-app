@@ -1,13 +1,13 @@
 import { formatDateTime } from "@/components/utils";
+import { useUser } from "@/hooks/useUser.ts";
 import { BookingScreenUI, DIETARY_PRESET_LABELS } from "@/screens/event/booking-UI";
 import { auth, db } from "@/services/authService";
 import { colors } from "@/theme/ThemeProvider";
+import { EventDoc } from "@/types/type.ts";
 import { addDoc, collection, doc, getDoc, serverTimestamp } from "@react-native-firebase/firestore";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
 import { ActivityIndicator, Alert, View } from "react-native";
-import {useUser} from "@/hooks/useUser.ts";
-import {EventDoc} from "@/types/type.ts";
 
 /**
  * @summary Loads an event, computes booking totals, and creates booking records for free events.
@@ -90,6 +90,8 @@ export default function BookingRoute() {
 
   // Determines whether the event is free.
   const isFreeEvent = memberPrice === 0 && nonMemberPrice === 0;
+  const membersOnly =
+    !isFreeEvent || event?.ticketAccess === "members_only";
 
   // Check user membership
   const checkedPrice = userDoc?.membershipStatus == "active" ? memberPrice : nonMemberPrice;
@@ -108,107 +110,118 @@ export default function BookingRoute() {
    */
   const handleConfirmBooking = async () => {
     const user = auth.currentUser;
+    if (!user) return Alert.alert("Error", "You must be logged in.");
+    if (!event?.id) return Alert.alert("Error", "Event booking is not available.");
 
-    if (!user) {
-      return Alert.alert("Error", "You must be logged in.");
-    }
+    const otherTrim = dietaryOtherNote.trim();
 
-    if (!event?.id) {
-      return Alert.alert("Error", "Event booking is not available.");
-    }
-
-    // Paid events: collect dietary info here, then complete payment on the Stripe screen.
-    if (!isFreeEvent) {
-      const otherTrim = dietaryOtherNote.trim();
+    // ✅ 2+ tickets: collect attendee details before proceeding
+    if (tickets >= 2) {
       router.push({
-        pathname: "/event/payment",
+        pathname: "/event/attendee-details",
         params: {
-          type: "event",
+          ticketCount: String(tickets),
+          eventId: event.id,
+          isFreeEvent: isFreeEvent ? "1" : "0",
+          membersOnly: membersOnly ? "1" : "0",
           title: event.title,
-          price: totalPrice.toFixed(2),
-          ticketType: "Paid event",
           time: event.dateTime ? formatDateTime(event.dateTime) : "Time TBD",
           location: event.address || "Location TBD",
-          ticketCount: String(tickets),
-          maxTicketsPerUser: Number(event.maxTicketsPerUser),
           image: event.image || "",
-          eventId: event.id,
-          benefits: "",
+          price: totalPrice.toFixed(2),
+          maxTicketsPerUser: String(event.maxTicketsPerUser),
           dietaryTags: JSON.stringify(dietaryTags),
           dietaryOtherSelected: dietaryOtherSelected ? "1" : "0",
           dietaryOtherNote: otherTrim,
         },
-      } as any);
-      return;
-    }
+    } as any);
+    return;
+  }
 
-    // Disables button actions during save.
-    setProcessing(true);
-    try {
-      const otherTrim = dietaryOtherNote.trim();
-      const summaryParts: string[] = [...dietaryTags];
-      if (dietaryOtherSelected) {
-        summaryParts.push(otherTrim ? `Other: ${otherTrim}` : "Other");
-      }
-      const dietarySummary = summaryParts.length ? summaryParts.join(", ") : "";
+  // Single ticket: existing logic unchanged below 
 
-      const dietaryFields: Record<string, unknown> = {};
-      if (dietaryTags.length) dietaryFields.dietaryTags = [...dietaryTags];
-      if (dietaryOtherSelected && otherTrim) dietaryFields.dietaryOtherNote = otherTrim;
-      if (dietarySummary) dietaryFields.dietaryRequirements = dietarySummary;
-
-      // Defines the path to the user's private 'bookings' sub-collection.
-      const userBookingsRef = collection(db, "users", user.uid, "bookings");
-
-      // Adds a new document to the sub-collection and stores the result in docRef var.
-      const docRef = await addDoc(userBookingsRef, {
+  if (!isFreeEvent) {
+    router.push({
+      pathname: "/event/payment",
+      params: {
+        type: "event",
+        title: event.title,
+        price: totalPrice.toFixed(2),
+        ticketType: "Paid event",
+        time: event.dateTime ? formatDateTime(event.dateTime) : "Time TBD",
+        location: event.address || "Location TBD",
+        ticketCount: String(tickets),
+        maxTicketsPerUser: Number(event.maxTicketsPerUser),
+        image: event.image || "",
         eventId: event.id,
-        eventTitle: event.title,
-        ticketCount: tickets,
-        totalPaid: totalPrice,
-        status: "confirmed",
-        createdAt: serverTimestamp(),
-        ...(Object.keys(dietaryFields).length ? dietaryFields : {}),
-        event: {
-          title: event.title,
-          image: event.image,
-          dateTime: event.dateTime,
-          address: event.address,
-        },
-      });
+        benefits: "",
+        dietaryTags: JSON.stringify(dietaryTags),
+        dietaryOtherSelected: dietaryOtherSelected ? "1" : "0",
+        dietaryOtherNote: otherTrim,
+      },
+    } as any);
+    return;
+  }
 
-      await addDoc(collection(db, "users", user.uid, "notifications"), {
-        kind: "event_booking_confirmed",
-        title: "Booking Confirmed",
-        body: `Your booking for ${event.title} is confirmed.`,
-        read: false,
-        createdAt: serverTimestamp(),
-        data: { eventId: event.id },
-      });
-
-      // Uses the router tool to replace the screen with the confirmation screen.
-      // Passes the booking details as params to the next screen.
-      router.replace({
-        pathname: "/event/confirmation",
-        params: {
-          bookingId: docRef.id,
-          title: event.title,
-          time: event.dateTime ? formatDateTime(event.dateTime) : "Time TBD",
-          location: event.address || "Location TBD",
-          totalPrice: isFreeEvent ? "Free" : `$${totalPrice.toFixed(2)}`,
-          eventId: event.id,
-          image: event.image || "",
-          ticketCount: String(tickets),
-          ticketType: isFreeEvent ? "Free Event" : "Subscribers Only",
-        },
-      } as any);
-    } catch (error) {
-      console.error("Booking Error:", error);
-      Alert.alert("Booking Failed", "Please try again.");
-    } finally {
-      setProcessing(false);
+  setProcessing(true);
+  try {
+    const summaryParts: string[] = [...dietaryTags];
+    if (dietaryOtherSelected) {
+      summaryParts.push(otherTrim ? `Other: ${otherTrim}` : "Other");
     }
-  };
+    const dietarySummary = summaryParts.length ? summaryParts.join(", ") : "";
+    const dietaryFields: Record<string, unknown> = {};
+    if (dietaryTags.length) dietaryFields.dietaryTags = [...dietaryTags];
+    if (dietaryOtherSelected && otherTrim) dietaryFields.dietaryOtherNote = otherTrim;
+    if (dietarySummary) dietaryFields.dietaryRequirements = dietarySummary;
+
+    const userBookingsRef = collection(db, "users", user.uid, "bookings");
+    const docRef = await addDoc(userBookingsRef, {
+      eventId: event.id,
+      eventTitle: event.title,
+      ticketCount: tickets,
+      totalPaid: totalPrice,
+      status: "confirmed",
+      createdAt: serverTimestamp(),
+      ...(Object.keys(dietaryFields).length ? dietaryFields : {}),
+      event: {
+        title: event.title,
+        image: event.image,
+        dateTime: event.dateTime,
+        address: event.address,
+      },
+    });
+
+    await addDoc(collection(db, "users", user.uid, "notifications"), {
+      kind: "event_booking_confirmed",
+      title: "Booking Confirmed",
+      body: `Your booking for ${event.title} is confirmed.`,
+      read: false,
+      createdAt: serverTimestamp(),
+      data: { eventId: event.id },
+    });
+
+    router.replace({
+      pathname: "/event/confirmation",
+      params: {
+        bookingId: docRef.id,
+        title: event.title,
+        time: event.dateTime ? formatDateTime(event.dateTime) : "Time TBD",
+        location: event.address || "Location TBD",
+        totalPrice: isFreeEvent ? "Free" : `$${totalPrice.toFixed(2)}`,
+        eventId: event.id,
+        image: event.image || "",
+        ticketCount: String(tickets),
+        ticketType: isFreeEvent ? "Free Event" : "Subscribers Only",
+      },
+    } as any);
+  } catch (error) {
+    console.error("Booking Error:", error);
+    Alert.alert("Booking Failed", "Please try again.");
+  } finally {
+    setProcessing(false);
+  }
+};
 
   // Shows a spinner if the loading store is true or the event store is empty.
   if (loading || !event) {
@@ -237,6 +250,7 @@ export default function BookingRoute() {
       onToggleDietaryOther={toggleDietaryOther}
       dietaryOtherNote={dietaryOtherNote}
       onChangeDietaryOtherNote={setDietaryOtherNote}
+      multiTicket={tickets >= 2} 
     />
   );
 
