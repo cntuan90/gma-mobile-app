@@ -21,7 +21,7 @@ jobs:
           cache: 'npm'
 
       - name: Install Dependencies
-        run: npm install
+        run: npm ci
 
       - name: Auth with Google Cloud
         uses: google-github-actions/auth@v2
@@ -29,6 +29,4 @@ jobs:
           credentials_json: ${{ secrets.GCP_SA_KEY }}
 
       - name: Run Analysis Script
-        run: |
-          npm install tsx
-          npx tsx scripts/process-interests.ts
+        run: npx --yes tsx scripts/process-interests.ts
