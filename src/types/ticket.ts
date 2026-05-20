@@ -14,3 +14,14 @@ export type TicketDoc = {
   scannedBy: string;
   checkedInAt: FirebaseFirestoreTypes.Timestamp | FirebaseFirestoreTypes.FieldValue;
 };
+
+export type AttendeeDetail = {
+  title: string;
+  name: string;
+  email: string;
+  dietaryTags: string[];
+  dietaryOtherNote?: string;
+  isRegistered: boolean;
+  userId?: string;
+  membershipStatus?: string;
+};

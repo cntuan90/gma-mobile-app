@@ -4,14 +4,14 @@ import { colors } from "@/theme/ThemeProvider";
 import { Ionicons } from "@expo/vector-icons";
 import React from "react";
 import {
-    ActivityIndicator,
-    Image,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View,
+  ActivityIndicator,
+  Image,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -42,6 +42,7 @@ export interface BookingUIProps {
   onToggleDietaryOther: () => void;
   dietaryOtherNote: string;
   onChangeDietaryOtherNote: (value: string) => void;
+  multiTicket?: boolean;
 }
 
 /**
@@ -80,6 +81,7 @@ export const BookingScreenUI: React.FC<BookingUIProps> = ({
   onToggleDietaryOther,
   dietaryOtherNote,
   onChangeDietaryOtherNote,
+  multiTicket, 
 }) => {
   if (loading || !event) {
     return (
@@ -225,7 +227,9 @@ export const BookingScreenUI: React.FC<BookingUIProps> = ({
           {processing ? (
             <ActivityIndicator color="#000" />
           ) : (
-            <Text style={styles.confirmBtnText}>Confirm Booking</Text>
+            <Text style={styles.confirmBtnText}>
+              {multiTicket ? "Next: Attendee Details" : "Confirm Booking"}
+            </Text>
           )}
         </TouchableOpacity>
       </View>

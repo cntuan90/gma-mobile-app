@@ -1,21 +1,21 @@
-import { PaymentScreenUI } from "@/screens/event/payment-UI";
 import {
   STRIPE_CURRENCY,
   STRIPE_MERCHANT_COUNTRY,
   STRIPE_PUBLISHABLE_KEY,
 } from "@/config/stripe";
+import { PaymentScreenUI } from "@/screens/event/payment-UI";
+import { auth, db } from "@/services/authService";
 import {
   priceStringToMinorUnits,
   requestPaymentIntentClientSecret,
 } from "@/services/stripePaymentIntent";
-import { auth, db } from "@/services/authService";
-import { usePaymentSheet } from "@stripe/stripe-react-native";
+import { FirebaseAuthTypes } from "@react-native-firebase/auth";
 import { addDoc, collection, serverTimestamp } from "@react-native-firebase/firestore";
+import { usePaymentSheet } from "@stripe/stripe-react-native";
 import * as Linking from "expo-linking";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useState } from "react";
 import { Alert } from "react-native";
-import {FirebaseAuthTypes} from "@react-native-firebase/auth";
 
 function paymentIntentIdFromClientSecret(clientSecret: string): string {
   const idx = clientSecret.indexOf("_secret_");
@@ -46,6 +46,7 @@ export default function PaymentScreen() {
     dietaryTagsJson: String(params.dietaryTags ?? "[]"),
     dietaryOtherSelected: String(params.dietaryOtherSelected ?? "0"),
     dietaryOtherNote: String(params.dietaryOtherNote ?? ""),
+    attendeesJson: String(params.attendees ?? "[]"),
   };
 
   const handleStorage = async (bookingId: string, user: FirebaseAuthTypes.User, amountMinor: number, stripePaymentIntentId?: string | null) => {
@@ -74,6 +75,17 @@ export default function PaymentScreen() {
         if (dietarySummary) dietaryFields.dietaryRequirements = dietarySummary;
 
         const userBookingsRef = collection(db, "users", user.uid, "bookings");
+        
+        let attendees: unknown[] = [];
+        try {
+          const parsed = JSON.parse(paymentData.attendeesJson);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            attendees = parsed;
+          }
+        } catch {
+          attendees = [];
+        }
+        
         const docRef = await addDoc(userBookingsRef, {
           eventId: paymentData.eventId,
           eventTitle: paymentData.title,
@@ -84,6 +96,7 @@ export default function PaymentScreen() {
           stripePaymentIntentId: stripePaymentIntentId || null,
           createdAt: serverTimestamp(),
           ...(Object.keys(dietaryFields).length ? dietaryFields : {}),
+          ...(attendees.length ? { attendees } : {}),
           event: {
             title: paymentData.title,
             image: paymentData.image,

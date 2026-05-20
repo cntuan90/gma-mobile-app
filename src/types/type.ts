@@ -1,6 +1,7 @@
 import { FirebaseFirestoreTypes } from "@react-native-firebase/firestore";
+import { ReactNode } from "react";
 import type { NotificationSettings } from "./notificationSettings";
-import {ReactNode} from "react";
+import type { AttendeeDetail } from "./ticket";
 
 export type Category = "all" | "connect" | "grow" | "thrive";
 
@@ -247,6 +248,7 @@ export type Booking = {
   dietaryTags?: string[];
   /** Free-text when "Other" was selected. */
   dietaryOtherNote?: string;
+  attendees?: AttendeeDetail[];
 
   event: {
     title: string;
