@@ -67,7 +67,8 @@
     "react-native-svg": "15.12.1",
     "react-native-svg-transformer": "^1.5.3",
     "react-native-web": "~0.21.0",
-    "react-native-worklets": "0.5.1"
+    "react-native-worklets": "0.5.1",
+    "retry-request": "^8.0.2"
   },
   "devDependencies": {
     "@google-cloud/bigquery": "^8.3.0",
