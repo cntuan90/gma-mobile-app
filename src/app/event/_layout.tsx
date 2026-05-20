@@ -43,6 +43,11 @@ export default function EventLayout() {
     />
 
     <Stack.Screen
+        name="attendee-details"
+        options={{ title: 'Attendee Details', headerShown: false }}
+    />
+
+    <Stack.Screen
   name="payment"
   options={{
     title: "Payment",

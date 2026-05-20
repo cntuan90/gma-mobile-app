@@ -16,8 +16,8 @@ export type TicketDoc = {
 };
 
 export type AttendeeDetail = {
-  title: string;
-  name: string;
+  firstName: string;
+  lastName: string;
   email: string;
   dietaryTags: string[];
   dietaryOtherNote?: string;

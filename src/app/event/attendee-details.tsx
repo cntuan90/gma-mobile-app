@@ -1,7 +1,6 @@
 import {
   AttendeeDetailsUI,
   AttendeeFormState,
-  ValidationResult,
 } from "@/screens/event/attendee-details-UI";
 import { auth, db } from "@/services/authService";
 import { AttendeeDetail } from "@/types/ticket";
@@ -19,11 +18,16 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useState } from "react";
 import { Alert } from "react-native";
 
-/** Builds an empty form state for each ticket. */
+/** Additional guests only — ticket 1 is always the logged-in booker. */
+function additionalAttendeeCount(ticketCount: number): number {
+  return Math.max(0, ticketCount - 1);
+}
+
+/** Builds an empty form state for each additional guest. */
 function buildInitialAttendees(count: number): AttendeeFormState[] {
   return Array.from({ length: count }, () => ({
-    title: "",
-    name: "",
+    firstName: "",
+    lastName: "",
     email: "",
     dietaryTags: [],
     dietaryOtherSelected: false,
@@ -78,13 +82,16 @@ export default function AttendeeDetailsRoute() {
   const bookingDietaryOtherSelected = params.dietaryOtherSelected === "1";
   const bookingDietaryOtherNote = String(params.dietaryOtherNote ?? "");
 
-  const [attendees, setAttendees] = useState<AttendeeFormState[]>(
-    buildInitialAttendees(ticketCount)
+  const guestCount = additionalAttendeeCount(ticketCount);
+  const isFreeEventPrice = price === "0" || price === "0.00" || price === "Free";
+  const eventPriceLabel = isFreeEventPrice
+    ? "Free Event"
+    : `$${Number.parseFloat(price).toFixed(2)} total`;
+
+  const [attendees, setAttendees] = useState<AttendeeFormState[]>(() =>
+    buildInitialAttendees(guestCount),
   );
   const [processing, setProcessing] = useState(false);
-  const [validationResults, setValidationResults] = useState<ValidationResult[]>(
-    Array(ticketCount).fill(null)
-  );
 
   const handleChangeField = (
     index: number,
@@ -96,14 +103,6 @@ export default function AttendeeDetailsRoute() {
       updated[index] = { ...updated[index], [field]: value };
       return updated;
     });
-    // Clear badge when the user edits their email
-    if (field === "email") {
-      setValidationResults((prev) => {
-        const updated = [...prev];
-        updated[index] = null;
-        return updated;
-      });
-    }
   };
 
   const handleToggleDietaryTag = (index: number, label: string) => {
@@ -137,46 +136,56 @@ export default function AttendeeDetailsRoute() {
     // 1. Client-side field validation
     for (let i = 0; i < attendees.length; i++) {
       const a = attendees[i];
-      if (!a.title) {
-        Alert.alert("Missing info", `Please select a title for Attendee ${i + 1}.`);
+      if (!a.firstName.trim()) {
+        Alert.alert("Missing info", `Please enter a first name for Guest ${i + 1}.`);
         return;
       }
-      if (!a.name.trim()) {
-        Alert.alert("Missing info", `Please enter a name for Attendee ${i + 1}.`);
+      if (!a.lastName.trim()) {
+        Alert.alert("Missing info", `Please enter a last name for Guest ${i + 1}.`);
         return;
       }
       const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
       if (!a.email.trim() || !emailRegex.test(a.email.trim())) {
         Alert.alert(
           "Invalid email",
-          `Please enter a valid email for Attendee ${i + 1}.`
+          `Please enter a valid email for Guest ${i + 1}.`
         );
         return;
       }
     }
 
+    const user = auth.currentUser;
+    if (!user?.email) {
+      Alert.alert("Error", "You must be logged in.");
+      return;
+    }
+
+    const bookerEmail = user.email.toLowerCase().trim();
+    const duplicateBooker = attendees.some(
+      (a) => a.email.toLowerCase().trim() === bookerEmail,
+    );
+    if (duplicateBooker) {
+      Alert.alert(
+        "Duplicate email",
+        "Guest emails must be different from your account email.",
+      );
+      return;
+    }
+
     setProcessing(true);
 
     try {
-      // 2. Validate all emails against Firestore in parallel
+      // 2. Validate guest emails against Firestore in parallel
       const lookupResults = await Promise.all(
-        attendees.map((a) => lookupByEmail(a.email))
+        attendees.map((a) => lookupByEmail(a.email)),
       );
 
-      // Show result badges on screen
-      setValidationResults(
-        lookupResults.map((r) => ({
-          isRegistered: r.isRegistered,
-          membershipStatus: r.membershipStatus,
-        }))
-      );
-
-      // 3. Build validated AttendeeDetail array
+      // Guest details only (booker is implied by the booking user)
       const validatedAttendees: AttendeeDetail[] = attendees.map((a, i) => {
         const otherTrim = a.dietaryOtherNote.trim();
         return {
-          title: a.title,
-          name: a.name.trim(),
+          firstName: a.firstName.trim(),
+          lastName: a.lastName.trim(),
           email: a.email.toLowerCase().trim(),
           dietaryTags: a.dietaryTags,
           ...(a.dietaryOtherSelected && otherTrim
@@ -218,12 +227,6 @@ export default function AttendeeDetailsRoute() {
       }
 
       // 4b. Free event → create booking document directly
-      const user = auth.currentUser;
-      if (!user) {
-        Alert.alert("Error", "You must be logged in.");
-        return;
-      }
-
       // Re-fetch event to get the Firestore Timestamp for event.dateTime
       const eventSnap = await getDoc(doc(db, "events", eventId));
       const eventData = eventSnap.exists() ? eventSnap.data() : null;
@@ -296,10 +299,14 @@ export default function AttendeeDetailsRoute() {
 
   return (
     <AttendeeDetailsUI
-      ticketCount={ticketCount}
+      guestCount={guestCount}
+      eventTitle={title}
+      eventTime={time}
+      eventLocation={location}
+      eventImage={image}
+      eventPriceLabel={eventPriceLabel}
       attendees={attendees}
       processing={processing}
-      validationResults={validationResults}
       onChangeField={handleChangeField}
       onToggleDietaryTag={handleToggleDietaryTag}
       onToggleDietaryOther={handleToggleDietaryOther}

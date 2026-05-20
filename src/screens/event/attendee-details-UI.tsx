@@ -4,39 +4,36 @@ import { colors } from "@/theme/ThemeProvider";
 import { Ionicons } from "@expo/vector-icons";
 import React from "react";
 import {
-    ActivityIndicator,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View,
+  ActivityIndicator,
+  Image,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-export const TITLE_OPTIONS = ["Mr", "Ms", "Mrs", "Dr", "Mx", "Prof"] as const;
-
 /** Shape of one attendee's form state — managed by the logic file. */
 export interface AttendeeFormState {
-  title: string;
-  name: string;
+  firstName: string;
+  lastName: string;
   email: string;
   dietaryTags: string[];
   dietaryOtherSelected: boolean;
   dietaryOtherNote: string;
 }
 
-/** Result returned after Firestore email lookup. null = not yet validated. */
-export type ValidationResult = {
-  isRegistered: boolean;
-  membershipStatus?: string;
-} | null;
-
 export interface AttendeeDetailsUIProps {
-  ticketCount: number;
+  guestCount: number;
+  eventTitle: string;
+  eventTime: string;
+  eventLocation: string;
+  eventImage: string;
+  eventPriceLabel: string;
   attendees: AttendeeFormState[];
   processing: boolean;
-  validationResults: ValidationResult[];
   onChangeField: (index: number, field: keyof AttendeeFormState, value: any) => void;
   onToggleDietaryTag: (index: number, label: string) => void;
   onToggleDietaryOther: (index: number) => void;
@@ -45,13 +42,17 @@ export interface AttendeeDetailsUIProps {
 }
 
 /**
- * @summary Renders per-attendee detail forms with dietary checkboxes and email validation badges.
+ * @summary Renders per-guest detail forms using the same layout patterns as checkout.
  */
 export function AttendeeDetailsUI({
-  ticketCount,
+  guestCount,
+  eventTitle,
+  eventTime,
+  eventLocation,
+  eventImage,
+  eventPriceLabel,
   attendees,
   processing,
-  validationResults,
   onChangeField,
   onToggleDietaryTag,
   onToggleDietaryOther,
@@ -68,81 +69,57 @@ export function AttendeeDetailsUI({
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator
       >
-        <Text style={styles.intro}>
-          Please provide details for all {ticketCount} attendees.
-        </Text>
+        <View style={styles.summaryCard}>
+          <Image
+            source={{ uri: eventImage || "https://via.placeholder.com/150" }}
+            style={styles.image}
+          />
+          <View style={styles.summaryText}>
+            <Text style={styles.title} numberOfLines={2}>
+              {eventTitle}
+            </Text>
+            <Text style={styles.subText}>{eventTime}</Text>
+            <Text style={styles.subText}>{eventLocation}</Text>
+            <Text style={styles.priceText}>{eventPriceLabel}</Text>
+          </View>
+        </View>
 
-        {attendees.map((attendee, index) => {
-          const result = validationResults[index];
-          return (
-            <View key={index} style={styles.card}>
-              <Text style={styles.cardTitle}>Attendee {index + 1}</Text>
+        {attendees.map((attendee, index) => (
+            <View key={index} style={styles.dietarySection}>
+              <Text style={styles.sectionTitle}>
+                {guestCount === 1 ? "Guest details" : `Guest ${index + 1} details`}
+              </Text>
 
-              {/* Validation result badge — only shown after submit */}
-              {result !== null && (
-                <View
-                  style={[
-                    styles.badge,
-                    result.isRegistered ? styles.badgeSuccess : styles.badgeWarning,
-                  ]}
-                >
-                  <Ionicons
-                    name={result.isRegistered ? "checkmark-circle" : "alert-circle"}
-                    size={16}
-                    color={result.isRegistered ? "#2e7d32" : "#b45309"}
+              <View style={styles.nameRow}>
+                <View style={styles.nameField}>
+                  <Text style={styles.fieldLabel}>First name *</Text>
+                  <TextInput
+                    style={styles.fieldInput}
+                    placeholder="e.g. Jane"
+                    placeholderTextColor={colors.darkGrey}
+                    value={attendee.firstName}
+                    onChangeText={(v) => onChangeField(index, "firstName", v)}
+                    autoCapitalize="words"
+                    returnKeyType="next"
                   />
-                  <Text
-                    style={[
-                      styles.badgeText,
-                      result.isRegistered ? styles.badgeTextSuccess : styles.badgeTextWarning,
-                    ]}
-                  >
-                    {result.isRegistered
-                      ? `Registered · ${
-                          result.membershipStatus === "active" ? "Member" : "Non-member"
-                        }`
-                      : "Email not found — will book as non-member"}
-                  </Text>
                 </View>
-              )}
-
-              {/* Title chips */}
-              <Text style={styles.label}>Title *</Text>
-              <View style={styles.chipRow}>
-                {TITLE_OPTIONS.map((t) => (
-                  <TouchableOpacity
-                    key={t}
-                    style={[styles.chip, attendee.title === t && styles.chipActive]}
-                    onPress={() => onChangeField(index, "title", t)}
-                  >
-                    <Text
-                      style={[
-                        styles.chipText,
-                        attendee.title === t && styles.chipTextActive,
-                      ]}
-                    >
-                      {t}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
+                <View style={styles.nameField}>
+                  <Text style={styles.fieldLabel}>Last name *</Text>
+                  <TextInput
+                    style={styles.fieldInput}
+                    placeholder="e.g. Smith"
+                    placeholderTextColor={colors.darkGrey}
+                    value={attendee.lastName}
+                    onChangeText={(v) => onChangeField(index, "lastName", v)}
+                    autoCapitalize="words"
+                    returnKeyType="next"
+                  />
+                </View>
               </View>
 
-              {/* Full name */}
-              <Text style={styles.label}>Full Name *</Text>
+              <Text style={styles.fieldLabel}>Email *</Text>
               <TextInput
-                style={styles.input}
-                placeholder="e.g. Jane Smith"
-                placeholderTextColor={colors.darkGrey}
-                value={attendee.name}
-                onChangeText={(v) => onChangeField(index, "name", v)}
-                autoCapitalize="words"
-                returnKeyType="next"
-              />
-
-              {/* Email */}
-              <Text style={styles.label}>Email *</Text>
-              <TextInput
-                style={styles.input}
+                style={[styles.fieldInput, styles.fieldInputSpaced]}
                 placeholder="e.g. jane@example.com"
                 placeholderTextColor={colors.darkGrey}
                 value={attendee.email}
@@ -152,8 +129,9 @@ export function AttendeeDetailsUI({
                 returnKeyType="done"
               />
 
-              {/* Dietary requirements */}
-              <Text style={styles.label}>Dietary Requirements (optional)</Text>
+              <Text style={[styles.sectionTitle, styles.dietaryHeading]}>
+                Dietary requirements (optional)
+              </Text>
               {(DIETARY_PRESET_LABELS as readonly string[]).map((label) => {
                 const checked = attendee.dietaryTags.includes(label);
                 return (
@@ -165,7 +143,7 @@ export function AttendeeDetailsUI({
                   >
                     <Ionicons
                       name={checked ? "checkbox" : "square-outline"}
-                      size={22}
+                      size={24}
                       color={colors.primary}
                     />
                     <Text style={styles.checkboxLabel}>{label}</Text>
@@ -180,15 +158,15 @@ export function AttendeeDetailsUI({
               >
                 <Ionicons
                   name={attendee.dietaryOtherSelected ? "checkbox" : "square-outline"}
-                  size={22}
+                  size={24}
                   color={colors.primary}
                 />
                 <Text style={styles.checkboxLabel}>Other</Text>
               </TouchableOpacity>
 
-              {attendee.dietaryOtherSelected && (
+              {attendee.dietaryOtherSelected ? (
                 <TextInput
-                  style={styles.textArea}
+                  style={styles.dietaryInput}
                   placeholder="Describe dietary needs"
                   placeholderTextColor={colors.darkGrey}
                   multiline
@@ -198,23 +176,21 @@ export function AttendeeDetailsUI({
                   onChangeText={(v) => onChangeField(index, "dietaryOtherNote", v)}
                   textAlignVertical="top"
                 />
-              )}
+              ) : null}
             </View>
-          );
-        })}
+        ))}
       </ScrollView>
 
-      {/* Bottom action bar */}
       <View style={styles.bottomBar}>
         <TouchableOpacity
-          style={[styles.submitBtn, processing && { opacity: 0.7 }]}
+          style={[styles.confirmBtn, processing && { opacity: 0.7 }]}
           onPress={onSubmit}
           disabled={processing}
         >
           {processing ? (
             <ActivityIndicator color="#000" />
           ) : (
-            <Text style={styles.submitBtnText}>Validate & Continue</Text>
+            <Text style={styles.confirmBtnText}>Continue</Text>
           )}
         </TouchableOpacity>
       </View>
@@ -222,138 +198,137 @@ export function AttendeeDetailsUI({
   );
 }
 
+/** Mirrors checkout (`booking-UI.tsx`) styles for visual consistency. */
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.textOnPrimary },
-  scroll: { flex: 1 },
-  scrollContent: { padding: 20, paddingBottom: 28 },
-
-  intro: {
-    fontSize: 15,
-    color: colors.darkGrey,
-    marginBottom: 20,
-    lineHeight: 22,
+  safe: {
+    flex: 1,
+    backgroundColor: colors.textOnPrimary,
   },
-
-  card: {
+  scroll: {
+    flex: 1,
+  },
+  scrollContent: {
+    padding: 20,
+    paddingBottom: 28,
+  },
+  summaryCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: colors.textOnPrimary,
+    borderRadius: 15,
+    padding: 15,
+    marginBottom: 30,
+    elevation: 1,
+  },
+  image: {
+    width: 100,
+    height: 120,
+    borderRadius: 10,
+    marginRight: 15,
+  },
+  summaryText: {
+    flex: 1,
+    justifyContent: "center",
+  },
+  title: {
+    fontSize: 20,
+    fontWeight: "bold",
+    color: colors.saveBtnTextColor,
+    marginBottom: 5,
+  },
+  subText: {
+    color: colors.saveBtnTextColor,
+    marginBottom: 5,
+  },
+  priceText: {
+    color: colors.primary,
+    fontWeight: "bold",
+  },
+  dietarySection: {
     backgroundColor: colors.textOnPrimary,
     borderRadius: 15,
     padding: 20,
-    marginBottom: 24,
-    elevation: 2,
-    shadowColor: "#000",
-    shadowOpacity: 0.06,
-    shadowOffset: { width: 0, height: 2 },
-    shadowRadius: 6,
+    elevation: 1,
+    alignItems: "stretch",
+    marginBottom: 30,
   },
-  cardTitle: {
-    fontSize: 18,
-    fontWeight: "700",
+  sectionTitle: {
+    fontSize: 20,
     color: colors.saveBtnTextColor,
-    marginBottom: 16,
+    fontWeight: "bold",
+    marginBottom: 15,
   },
-
-  badge: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    marginBottom: 14,
+  dietaryHeading: {
+    marginTop: 8,
   },
-  badgeSuccess: { backgroundColor: "#e8f5e9" },
-  badgeWarning: { backgroundColor: "#fff3e0" },
-  badgeText: { fontSize: 13, fontWeight: "600", flex: 1 },
-  badgeTextSuccess: { color: "#2e7d32" },
-  badgeTextWarning: { color: "#b45309" },
-
-  label: {
-    fontSize: 14,
+  fieldLabel: {
+    fontSize: 16,
     fontWeight: "600",
     color: colors.saveBtnTextColor,
     marginBottom: 8,
-    marginTop: 12,
+    marginTop: 4,
   },
-
-  chipRow: {
+  nameRow: {
     flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
+    gap: 12,
+    marginBottom: 16,
   },
-  chip: {
+  nameField: {
+    flex: 1,
+  },
+  fieldInput: {
     borderWidth: 1,
     borderColor: colors.lightGrey,
-    borderRadius: 20,
-    paddingVertical: 6,
-    paddingHorizontal: 14,
-    backgroundColor: colors.textOnPrimary,
-  },
-  chipActive: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
-  },
-  chipText: {
-    fontSize: 14,
-    color: colors.saveBtnTextColor,
-  },
-  chipTextActive: {
-    color: colors.textOnPrimary,
-    fontWeight: "600",
-  },
-
-  input: {
-    borderWidth: 1,
-    borderColor: colors.lightGrey,
-    borderRadius: 10,
-    paddingHorizontal: 14,
+    borderRadius: 12,
+    paddingHorizontal: 12,
     paddingVertical: 12,
     fontSize: 16,
     color: colors.saveBtnTextColor,
   },
-
+  fieldInputSpaced: {
+    marginBottom: 16,
+  },
   checkboxRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
-    paddingVertical: 9,
+    gap: 12,
+    paddingVertical: 10,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.lightGrey,
   },
   checkboxLabel: {
-    fontSize: 15,
+    fontSize: 16,
     color: colors.saveBtnTextColor,
     flex: 1,
   },
-
-  textArea: {
-    minHeight: 80,
+  dietaryInput: {
+    minHeight: 88,
     marginTop: 8,
     borderWidth: 1,
     borderColor: colors.lightGrey,
-    borderRadius: 10,
+    borderRadius: 12,
     padding: 12,
-    fontSize: 15,
+    fontSize: 16,
     color: colors.saveBtnTextColor,
   },
-
   bottomBar: {
     padding: 20,
     alignItems: "center",
     backgroundColor: colors.textOnPrimary,
     borderTopWidth: 1,
-    borderColor: colors.lightGrey,
+    borderColor: colors.textOnPrimary,
   },
-  submitBtn: {
+  confirmBtn: {
     backgroundColor: colors.secondary,
     padding: 14,
     width: "70%",
     borderRadius: 12,
     alignItems: "center",
-    marginBottom: 20,
+    marginBottom: 40,
   },
-  submitBtnText: {
+  confirmBtnText: {
     color: colors.textOnPrimary,
-    fontSize: 18,
+    fontSize: 20,
     fontWeight: "bold",
   },
 });
