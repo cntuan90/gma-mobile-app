@@ -15,7 +15,7 @@ import { EventCard } from "@/components/EventCard";
 import { colors } from "@/theme/ThemeProvider";
 import { useAuthUser, useAppLocation } from "@/context/GlobalContext";
 import {calculateHaversineDistance, logCustomEvent} from "@/components/utils";
-import { EventDoc } from "@/types/type.ts";
+import {EVENT_CATEGORIES, EventDoc, TrackingLog} from "@/types/type.ts";
 
 export type RecommendedEvent = EventDoc & {
   finalScore: number;
@@ -43,6 +43,77 @@ export default function HomeUI({ events, loading, onRefresh }: HomeUIProps) {
   const { userDoc } = useAuthUser();
   const { coords: userCoords, locationError } = useAppLocation();
 
+    /**
+     * Calculates dynamic interest tag weights combining static user tags,
+     * category click-logs, and text search history.
+     */
+    function calculateDynamicUserInterests(
+        userTagsArray: string[],
+        trackingLogs: TrackingLog[] = []
+    ): Map<string, number> {
+        const tagWeights = new Map<string, number>();
+
+        // 1. Initialize static profile interests with a baseline weight of 1.0
+        userTagsArray.forEach(tag => tagWeights.set(tag, 1.0));
+
+        if (!trackingLogs || trackingLogs.length === 0) {
+            return tagWeights;
+        }
+
+        const now = Date.now();
+        const ONE_DAY_MS = 1000 * 60 * 60 * 24;
+
+        // 2. Process tracking logs with time-decay weights
+        trackingLogs.forEach((log) => {
+            const logTime = log.timestamp?.toDate?.()?.getTime() || now;
+            const daysAgo = (now - logTime) / ONE_DAY_MS;
+
+            // Time decay formula: Recent actions carry full weight;
+            // drops off smoothly over a 14-day window.
+            const decayFactor = Math.max(0, 1 - daysAgo / 14);
+            if (decayFactor <= 0) return;
+
+            // SCENARIO A: User pressed a card (Explicit Category Tag Match)
+            if (log.event === "event_card_press" && log.event_category) {
+                const targetCategory = log.event_category.toLowerCase();
+
+                // Find the group block inside your definition file
+                const categoryBlock = EVENT_CATEGORIES.find(
+                    (c) => c.category.toLowerCase() === targetCategory
+                );
+
+                if (categoryBlock) {
+                    // Boost every granular sub-tag belonging to that active group branch
+                    categoryBlock.items.forEach((item) => {
+                        const currentWeight = tagWeights.get(item.name) || 0;
+                        // Increment weight by 0.15 multiplied by time decay
+                        tagWeights.set(item.name, currentWeight + (0.15 * decayFactor));
+                    });
+                }
+            }
+
+            // SCENARIO B: User searched (Implicit Keyword Matching)
+            if (log.event === "search" && log.search_term) {
+                const term = log.search_term.toLowerCase();
+
+                // Scan all possible tags in EVENT_CATEGORIES to find a keyword string match
+                EVENT_CATEGORIES.forEach((catGroup) => {
+                    catGroup.items.forEach((item) => {
+                        const tagName = item.name.toLowerCase();
+
+                        // Check for cross-linking (e.g. "food" matches "Food & Cooking")
+                        if (term.includes(tagName) || tagName.split(" & ").some(sub => term.includes(sub))) {
+                            const currentWeight = tagWeights.get(item.name) || 0;
+                            tagWeights.set(item.name, currentWeight + (0.25 * decayFactor));
+                        }
+                    });
+                });
+            }
+        });
+
+        return tagWeights;
+    }
+
   const { featuredEvents, forYouEvents, randomEvents } = useMemo(() => {
     if (!events || events.length === 0) {
       return { featuredEvents: [], forYouEvents: [], randomEvents: [] };
@@ -65,43 +136,54 @@ export default function HomeUI({ events, loading, onRefresh }: HomeUIProps) {
       .slice(0, 10);
 
     // 2. FOR YOU (Weighted Scoring)
+    const dynamicWeightsMap = calculateDynamicUserInterests(userTagsArray, userDoc?.tracking_logs ?? []);
+    console.log("dynamicWeightsMap", dynamicWeightsMap);
     const scored: RecommendedEvent[] = events
-      .filter((e) => !featured.find((f) => f.id === e.id))
-      .map((event) => {
-        // Tag Match (60%)
-        const tags = event.interestTags || [];
-        const matchCount = tags.filter((t): t is string =>
-          userTagsSet.has(t),
-        ).length;
+        .filter((e) => !featured.find((f) => f.id === e.id))
+        .map((event) => {
+            // Tag Match (60%) - Evaluates dynamic weights instead of binary true/false count
+            const tags = event.interestTags || [];
+            let userInterestScoreSum = 0;
+            let matchCount = 0;
 
-        const tagScore =
-          userTagsArray.length > 0 ? matchCount / userTagsArray.length : 0;
+            tags.forEach((tag) => {
+                if (dynamicWeightsMap.has(tag)) {
+                    userInterestScoreSum += dynamicWeightsMap.get(tag)!;
+                    matchCount++;
+                }
+            });
 
-        // Location Match (25%) - Max 20km
-        const dist =
-          userCoords && event.location
-            ? calculateHaversineDistance(
-                userCoords.latitude,
-                userCoords.longitude,
-                event.location.latitude,
-                event.location.longitude,
-              )
-            : 20;
-        const locScore = dist <= 20 ? 1 - dist / 20 : 0;
+            // Calculate dynamic average tag weight base
+            let maxPossibleScore = 0;
+            dynamicWeightsMap.forEach(weight => maxPossibleScore += weight);
 
-        // Time Match (15%) - Urgency
-        const eventTime = event.dateTime?.toDate?.()?.getTime() || 0;
-        const daysUntil = (eventTime - today) / (1000 * 60 * 60 * 24);
-        const timeScore = daysUntil >= 0 ? 1 / (1 + daysUntil) : 0;
+            const tagScore = maxPossibleScore > 0 ? userInterestScoreSum / maxPossibleScore : 0;
 
-        const finalScore =
-          tagScore * MATCH_PERCENTAGE[0] +
-          locScore * MATCH_PERCENTAGE[1] +
-          timeScore * MATCH_PERCENTAGE[2];
+            // Location Match (25%) - Max 20km
+            const dist =
+                userCoords && event.location
+                    ? calculateHaversineDistance(
+                        userCoords.latitude,
+                        userCoords.longitude,
+                        event.location.latitude,
+                        event.location.longitude,
+                    )
+                    : 20;
+            const locScore = dist <= 20 ? 1 - dist / 20 : 0;
 
-        return { ...event, finalScore, dist, matchCount };
-      })
-      .sort((a, b) => (b.finalScore || 0) - (a.finalScore || 0));
+            // Time Match (15%) - Urgency
+            const eventTime = event.dateTime?.toDate?.()?.getTime() || 0;
+            const daysUntil = (eventTime - today) / (1000 * 60 * 60 * 24);
+            const timeScore = daysUntil >= 0 ? 1 / (1 + daysUntil) : 0;
+
+            const finalScore =
+                tagScore * MATCH_PERCENTAGE[0] +
+                locScore * MATCH_PERCENTAGE[1] +
+                timeScore * MATCH_PERCENTAGE[2];
+
+            return { ...event, finalScore, dist, matchCount };
+        })
+        .sort((a, b) => (b.finalScore || 0) - (a.finalScore || 0));
 
     const forYou = scored.slice(0, 10);
 

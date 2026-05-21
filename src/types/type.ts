@@ -31,6 +31,8 @@ export type UserDoc = {
   membershipSku?: string;
   membershipPurchaseToken?: string;
   membershipUpdatedAt?: FirebaseFirestoreTypes.Timestamp | null;
+
+  tracking_logs?: TrackingLog[];
 };
 
 export interface TicketPrices {
@@ -231,6 +233,14 @@ export const EVENT_CATEGORIES = [
     ],
   },
 ] as const;
+
+export interface TrackingLog {
+  event: "search" | "event_card_press";
+  timestamp: any; // Firestore Timestamp
+  event_category?: string;
+  item_id?: string;
+  search_term?: string;
+}
 
 /** Stored on booking documents; cancelled rows are hidden in the app. */
 export type BookingStatus = "confirmed" | "cancelled";
