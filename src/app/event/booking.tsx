@@ -192,15 +192,6 @@ export default function BookingRoute() {
       },
     });
 
-    await addDoc(collection(db, "users", user.uid, "notifications"), {
-      kind: "event_booking_confirmed",
-      title: "Booking Confirmed",
-      body: `Your booking for ${event.title} is confirmed.`,
-      read: false,
-      createdAt: serverTimestamp(),
-      data: { eventId: event.id },
-    });
-
     router.replace({
       pathname: "/event/confirmation",
       params: {

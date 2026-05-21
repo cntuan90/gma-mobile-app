@@ -1,6 +1,7 @@
 import { AppHeader } from "@/components/AppHeader";
 import { useAuth } from "@/hooks/useAuth";
 import { useUserNotificationSettings } from "@/hooks/useUserNotificationSettings";
+import { isNotificationVisibleInInbox } from "@/types/notificationSettings";
 import { db } from "@/services/authService";
 import { colors } from "@/theme/ThemeProvider";
 import { Ionicons } from "@expo/vector-icons";
@@ -42,29 +43,11 @@ type NotificationItem = {
   data?: Record<string, string>;
 };
 
-function isVisibleInMemberInbox(
-  kind: string,
-  specialOffersEnabled: boolean,
-  upcomingRemindersEnabled: boolean,
-): boolean {
-  if (kind === "event_recommended" && !specialOffersEnabled) return false;
-  if (
-    (kind === "event_reminder_2days" || kind === "event_reminder_1day") &&
-    !upcomingRemindersEnabled
-  )
-    return false;
-  return true;
-}
-
 /**
- * Maps Firestore notification document fields to display properties, including:
- * - `type`: Categorised for display styling.
- * - `time`: Formatted relative time string.
- * - `data`: Safely parsed custom data object.
- * Handles missing or malformed fields with defaults to ensure UI stability.
- * @param id - Firestore document ID.
- * @param data - Firestore document data.
- * @returns Mapped notification item for UI rendering.
+ * @summary Maps a notification kind to a UI category for icon and styling.
+ * @param kind - Firestore inbox `kind` field.
+ * @throws {never} Pure mapping does not throw.
+ * @Returns {NotificationType} `recommendation`, `reminder`, or `booking`.
  */
 function kindToDisplayType(kind: string | undefined): NotificationType {
   switch (kind) {
@@ -85,6 +68,12 @@ function kindToDisplayType(kind: string | undefined): NotificationType {
   }
 }
 
+/**
+ * @summary Converts Firestore timestamps or Date values to a JavaScript Date.
+ * @param value - Inbox `createdAt` or similar field.
+ * @throws {never} Unrecognized shapes return null.
+ * @Returns {Date | null} Parsed date, or null when missing.
+ */
 function toDate(value: unknown): Date | null {
   if (!value) return null;
   if (value instanceof Date) return value;
@@ -94,6 +83,12 @@ function toDate(value: unknown): Date | null {
   return null;
 }
 
+/**
+ * @summary Formats `createdAt` as a short relative time label for the inbox list.
+ * @param createdAt - Firestore timestamp or compatible value.
+ * @throws {never} Pure formatting does not throw.
+ * @Returns {string} Relative label (e.g. `"2 hours ago"`) or locale date, or `""` when unknown.
+ */
 function formatNotificationTime(createdAt: unknown): string {
   const date = toDate(createdAt);
   if (!date) return "";
@@ -110,6 +105,13 @@ function formatNotificationTime(createdAt: unknown): string {
   return date.toLocaleDateString();
 }
 
+/**
+ * @summary Maps Firestore notification document fields to list row display properties.
+ * @param id - Firestore document ID.
+ * @param data - Firestore document data.
+ * @throws {never} Malformed fields use safe defaults.
+ * @Returns {NotificationItem} Row model for the notifications screen.
+ */
 function mapDocToItem(
   id: string,
   data: Record<string, unknown>,
@@ -243,7 +245,8 @@ const NOTIFICATIONS_PAGE_SIZE = 50;
 
 export default function NotificationsScreen() {
   const { user } = useAuth();
-  const { settings: notifSettings } = useUserNotificationSettings();
+  const { settings: notifSettings, settingsSince } =
+    useUserNotificationSettings();
   const router = useRouter();
   const uid = user?.uid;
 
@@ -269,13 +272,20 @@ export default function NotificationsScreen() {
     const unsubscribe = onSnapshot(
       notifQuery,
       (snap) => {
-        const specialOn = notifSettings.specialOffers === true;
-        const remindersOn = notifSettings.upcomingEventReminders === true;
         const rows: NotificationItem[] = snap.docs
           .map((d: FirebaseFirestoreTypes.QueryDocumentSnapshot) => {
             const raw = d.data() as Record<string, unknown>;
             const kind = typeof raw.kind === "string" ? raw.kind : "";
-            if (!isVisibleInMemberInbox(kind, specialOn, remindersOn)) return null;
+            if (
+              !isNotificationVisibleInInbox(
+                kind,
+                notifSettings,
+                settingsSince,
+                raw.createdAt,
+              )
+            ) {
+              return null;
+            }
             return mapDocToItem(d.id, raw);
           })
           .filter(
@@ -291,7 +301,7 @@ export default function NotificationsScreen() {
     );
 
     return () => unsubscribe();
-  }, [uid, notifSettings.specialOffers, notifSettings.upcomingEventReminders]);
+  }, [uid, notifSettings, settingsSince]);
 
   const unreadCount = notifications.filter((item) => !item.read).length;
 

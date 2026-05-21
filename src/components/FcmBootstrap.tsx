@@ -12,6 +12,7 @@ import {
   parseNotificationKind,
   type NotificationKind,
 } from "@/types/notificationKinds";
+import { isNotificationKindEnabled } from "@/types/notificationSettings";
 import {
   getMessaging,
   hasPermission,
@@ -29,6 +30,13 @@ import { Alert } from "react-native";
 /** Once set, we never show the custom pre-prompt again (OS prompt only if user taps Allow). */
 const NOTIF_PREPROMPT_SHOWN_KEY = "notif_preprompt_shown_v1";
 
+/**
+ * @summary Coerces FCM title/body fields to a display string with a fallback.
+ * @param value - Raw notification title or body from FCM.
+ * @param fallback - Default when value is empty or not a string.
+ * @throws {never} Pure coercion does not throw.
+ * @Returns {string} Non-empty label for `Alert.alert`.
+ */
 function alertText(value: unknown, fallback: string): string {
   if (typeof value === "string") return value;
   if (value == null || value === "") return fallback;
@@ -74,6 +82,12 @@ const KINDS_ALERT_WITH_VIEW_BOOKINGS: ReadonlySet<NotificationKind> = new Set([
   "subscription_cancelled",
 ]);
 
+/**
+ * @summary Routes the user from a push `data` payload to the matching in-app screen.
+ * @param data - FCM data map (`kind`, optional `eventId`, etc.).
+ * @throws {never} Unknown kinds are ignored without navigation.
+ * @Returns {void}
+ */
 function navigateFromPushData(data: Record<string, string> | undefined) {
   if (!data) return;
   const kind = parseNotificationKind(data.kind);
@@ -99,7 +113,8 @@ function navigateFromPushData(data: Record<string, string> | undefined) {
 }
 
 /**
- * @summary Wires FCM token registration and message routing for Android.
+ * @summary Wires FCM token registration, permission preprompt, and message routing for Android.
+ * @throws {never} Side effects log warnings; component does not throw to the tree.
  * @Returns {null} Non-rendering side-effect component.
  */
 export function FcmBootstrap() {
@@ -138,7 +153,7 @@ export function FcmBootstrap() {
         await new Promise<void>((resolve) => {
           Alert.alert(
             "Stay in the loop",
-            "Allow GMA Connect to send you notifications about event bookings, upcoming events, and important updates.",
+            "Turn on alerts on this device for booking confirmations, event reminders, and other updates you allow in Settings.",
             [
               {
                 text: "Not Now",
@@ -252,14 +267,11 @@ export function FcmBootstrap() {
 
       const data = remoteMessage.data as Record<string, string> | undefined;
       const kind = data ? parseNotificationKind(data.kind) : null;
-
-      if (kind === "event_recommended" && !prefsRef.current.specialOffers) {
-        return;
-      }
+      const kindStr = data?.kind ?? "";
 
       if (
-        (kind === "event_reminder_2days" || kind === "event_reminder_1day") &&
-        !prefsRef.current.upcomingEventReminders
+        kindStr &&
+        !isNotificationKindEnabled(kindStr, prefsRef.current)
       ) {
         return;
       }

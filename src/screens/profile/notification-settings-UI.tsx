@@ -5,7 +5,10 @@ import { useUserNotificationSettings } from "@/hooks/useUserNotificationSettings
 import { db, doc } from "@/services/authService";
 import { colors } from "@/theme/ThemeProvider";
 import type { NotificationSettings } from "@/types/notificationSettings";
-import { updateDoc } from "@react-native-firebase/firestore";
+import {
+  serverTimestamp,
+  updateDoc,
+} from "@react-native-firebase/firestore";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import {
@@ -20,22 +23,48 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+/** Toggles that control inbox visibility and push categories. */
+const INBOX_SETTING_KEYS: ReadonlySet<keyof NotificationSettings> = new Set([
+  "pushNotification",
+  "specialOffers",
+  "productUpdate",
+  "paymentReminder",
+  "upcomingEventReminders",
+]);
+
 type ToggleRowProps = {
   label: string;
+  description?: string;
   value: boolean;
   onValueChange: (value: boolean) => void;
   disabled?: boolean;
 };
 
+/**
+ * @summary Renders one notification preference row with label, description, and switch.
+ * @param label - Primary row title.
+ * @param description - Optional helper text under the label.
+ * @param value - Current toggle state.
+ * @param onValueChange - Called when the user flips the switch.
+ * @param disabled - When true, the switch cannot be changed.
+ * @throws {never} Presentational component does not throw.
+ * @Returns {JSX.Element} Settings row with `Switch`.
+ */
 function ToggleRow({
   label,
+  description,
   value,
   onValueChange,
   disabled,
 }: ToggleRowProps) {
   return (
     <View style={styles.rowCard}>
-      <Text style={styles.rowLabel}>{label}</Text>
+      <View style={styles.labelBlock}>
+        <Text style={styles.rowLabel}>{label}</Text>
+        {description ? (
+          <Text style={styles.rowDescription}>{description}</Text>
+        ) : null}
+      </View>
       <Switch
         value={value}
         disabled={disabled}
@@ -48,8 +77,46 @@ function ToggleRow({
   );
 }
 
+type CategoryToggle = {
+  key: keyof NotificationSettings;
+  label: string;
+  description: string;
+};
+
+const DEVICE_TOGGLE: CategoryToggle = {
+  key: "pushNotification",
+  label: "Alerts on this device",
+  description:
+    "Phone notifications and booking confirmations. Turn off to stop alerts and unregister this device.",
+};
+
+const CATEGORY_TOGGLES: CategoryToggle[] = [
+  {
+    key: "specialOffers",
+    label: "Recommended events",
+    description: "Events we think you may like.",
+  },
+  {
+    key: "productUpdate",
+    label: "Event updates",
+    description: "Changes to events you booked or saved.",
+  },
+  {
+    key: "paymentReminder",
+    label: "Membership & payments",
+    description: "Subscription and payment confirmations.",
+  },
+  {
+    key: "upcomingEventReminders",
+    label: "Booked event reminders",
+    description: "Reminders 1–2 days before events you registered for.",
+  },
+];
+
 /**
  * @summary Renders location-permission status and quick link to system settings.
+ * @throws {never} Presentational screen does not throw.
+ * @Returns {JSX.Element} Location toggle block embedded in notification settings.
  */
 export function LocationSettingsScreen() {
   const { isLocationOn, locationError, refreshLocation } = useAppLocation();
@@ -101,6 +168,8 @@ export function LocationSettingsScreen() {
 
 /**
  * @summary Notification preferences stored on `users/{uid}.notificationSettings`.
+ * @throws {never} Save errors surface via `Alert`; component does not throw.
+ * @Returns {JSX.Element} Full notification and location settings screen.
  */
 export default function NotificationSettingsScreen() {
   const { user } = useAuth();
@@ -117,11 +186,14 @@ export default function NotificationSettingsScreen() {
       return;
     }
     const next: NotificationSettings = { ...settings, [key]: value };
+    const wasOff = settings[key] !== true;
     setSavingKey(key);
     try {
-      await updateDoc(doc(db, "users", uid), {
-        notificationSettings: next,
-      });
+      const payload: Record<string, unknown> = { notificationSettings: next };
+      if (value && wasOff && INBOX_SETTING_KEYS.has(key)) {
+        payload[`notificationSettingsSince.${key}`] = serverTimestamp();
+      }
+      await updateDoc(doc(db, "users", uid), payload);
     } catch (e) {
       console.warn("[notificationSettings] save failed:", e);
       Alert.alert("Error", "Could not save your preference. Try again.");
@@ -157,56 +229,40 @@ export default function NotificationSettingsScreen() {
           <LocationSettingsScreen />
 
           <View style={styles.section}>
-            <Text style={styles.sectionTitle}>General Notifications</Text>
+            <Text style={styles.sectionTitle}>This device</Text>
             <Text style={styles.syncHint}>
-              Changes save to your account automatically.
+              Saved to your account. Turning a category off hides those alerts;
+              turning it on again only shows new ones.
             </Text>
 
             <ToggleRow
-              label="Email Notification"
-              value={settings.emailNotification}
-              disabled={busy}
-              onValueChange={(v) => void persist("emailNotification", v)}
-            />
-
-            <ToggleRow
-              label="Push Notification"
+              label={DEVICE_TOGGLE.label}
+              description={DEVICE_TOGGLE.description}
               value={settings.pushNotification}
               disabled={busy}
-              onValueChange={(v) => void persist("pushNotification", v)}
-            />
-
-            <ToggleRow
-              label="SMS Notification"
-              value={settings.smsNotification}
-              disabled={busy}
-              onValueChange={(v) => void persist("smsNotification", v)}
+              onValueChange={(v) => void persist(DEVICE_TOGGLE.key, v)}
             />
           </View>
 
           <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Promotional Notifications</Text>
+            <Text style={styles.sectionTitle}>Notification categories</Text>
 
-            <ToggleRow
-              label="Special Offers Notification"
-              value={settings.specialOffers}
-              disabled={busy}
-              onValueChange={(v) => void persist("specialOffers", v)}
-            />
+            {CATEGORY_TOGGLES.map((row) => (
+              <ToggleRow
+                key={row.key}
+                label={row.label}
+                description={row.description}
+                value={settings[row.key]}
+                disabled={busy || !settings.pushNotification}
+                onValueChange={(v) => void persist(row.key, v)}
+              />
+            ))}
 
-            <ToggleRow
-              label="Product Update"
-              value={settings.productUpdate}
-              disabled={busy}
-              onValueChange={(v) => void persist("productUpdate", v)}
-            />
-
-            <ToggleRow
-              label="Payment Reminder"
-              value={settings.paymentReminder}
-              disabled={busy}
-              onValueChange={(v) => void persist("paymentReminder", v)}
-            />
+            {!settings.pushNotification ? (
+              <Text style={styles.disabledHint}>
+                Turn on alerts on this device to manage categories.
+              </Text>
+            ) : null}
           </View>
         </ScrollView>
       )}
@@ -258,12 +314,20 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: "#666",
     marginBottom: 4,
+    lineHeight: 18,
+  },
+  disabledHint: {
+    fontSize: 13,
+    color: "#888",
+    fontStyle: "italic",
+    marginTop: 4,
   },
   rowCard: {
     minHeight: 58,
     backgroundColor: "#FFFFFF",
     borderRadius: 14,
     paddingHorizontal: 16,
+    paddingVertical: 12,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
@@ -273,11 +337,20 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 2 },
     elevation: 2,
   },
-  rowLabel: {
+  labelBlock: {
     flex: 1,
+    paddingRight: 12,
+  },
+  rowLabel: {
     fontSize: 15,
+    fontWeight: "600",
     color: colors.textOnSecondary,
-    paddingRight: 16,
+  },
+  rowDescription: {
+    fontSize: 12,
+    color: "#666",
+    marginTop: 4,
+    lineHeight: 17,
   },
 });
 

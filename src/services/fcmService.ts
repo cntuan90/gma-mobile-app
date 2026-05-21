@@ -44,6 +44,9 @@ export async function registerUserFcmToken(userId: string): Promise<void> {
 
 /**
  * @summary Removes the current device token from FCM and from `users/{userId}.fcmTokens`.
+ * @param userId - Firebase Auth uid.
+ * @throws {never} Errors are logged; registration cleanup is best-effort.
+ * @Returns {Promise<void>}
  */
 export async function unregisterUserFcmToken(userId: string): Promise<void> {
   try {

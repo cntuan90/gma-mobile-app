@@ -23,8 +23,10 @@ const ALLOWED: readonly NotificationKind[] = [
 ] as const;
 
 /**
- * Turns an unknown into a NotificationKind, or null
- * if it is not a string or not in `ALLOWED`.
+ * @summary Validates an unknown value against allowed member notification kinds.
+ * @param value - Raw kind from Firestore or push payload.
+ * @throws {never} Pure validation does not throw.
+ * @Returns {NotificationKind | null} Parsed kind, or null when not in `ALLOWED`.
  */
 export function parseNotificationKind(value: unknown): NotificationKind | null {
   if (typeof value !== "string") return null;

@@ -1,5 +1,7 @@
+import { useUserNotificationSettings } from "@/hooks/useUserNotificationSettings";
 import { useUser } from "@/hooks/useUser";
 import { auth, db } from "@/services/authService";
+import { isNotificationVisibleInInbox } from "@/types/notificationSettings";
 import { isAdminRole } from "@/services/ticketService";
 import { colors } from "@/theme/ThemeProvider";
 import { Ionicons } from "@expo/vector-icons";
@@ -56,6 +58,8 @@ export function AppHeader({
 }) {
   const router = useRouter();
   const { userDoc } = useUser();
+  const { settings: notifSettings, settingsSince, loading: notifLoading } =
+    useUserNotificationSettings();
 
   // State to track the count of unread notifications for badge display
   const [unreadCount, setUnreadCount] = useState(0);
@@ -88,11 +92,29 @@ export function AppHeader({
     // Set up the Firestore listener and update unread count on snapshot changes
     const unsub = onSnapshot(
       q,
-      (snap) => setUnreadCount(snap.size),
+      (snap) => {
+        if (notifLoading) return;
+        let count = 0;
+        snap.docs.forEach((d) => {
+          const raw = d.data() as Record<string, unknown>;
+          const kind = typeof raw.kind === "string" ? raw.kind : "";
+          if (
+            isNotificationVisibleInInbox(
+              kind,
+              notifSettings,
+              settingsSince,
+              raw.createdAt,
+            )
+          ) {
+            count += 1;
+          }
+        });
+        setUnreadCount(count);
+      },
       () => setUnreadCount(0),
     );
     return () => unsub();
-  }, [userDoc, showBack]);
+  }, [userDoc, showBack, notifSettings, settingsSince, notifLoading]);
 
   /**
    * @summary Navigates to the profile screen or calls the provided onPressProfile override.
