@@ -1,5 +1,6 @@
 import { AppHeader } from "@/components/AppHeader";
 import { auth, db, doc, serverTimestamp, updateDoc } from "@/services/authService";
+import { queueNotification } from "@/services/queueNotification";
 import { colors } from "@/theme/ThemeProvider";
 import { useRouter } from "expo-router";
 import React, { useEffect, useMemo, useState } from "react";
@@ -33,6 +34,15 @@ const MEMBERSHIP_SUBSCRIPTION_SKUS = [
   process.env.EXPO_PUBLIC_PLAY_SUBSCRIPTION_PREPAID_SKU,
 ].filter((value): value is string => !!value?.trim());
 
+async function notifySubscriptionConfirmed(uid: string): Promise<void> {
+  await queueNotification({
+    kind: "subscription_confirmed",
+    title: "Welcome to GMA Premium",
+    body: "Your Google Play membership is active. Enjoy premium benefits.",
+    targetUserIds: [uid],
+  });
+}
+
 export default function MembershipPlansScreen() {
   const router = useRouter();
   const [selectedPlan, setSelectedPlan] = useState<"free" | "premium">("premium");
@@ -55,11 +65,14 @@ export default function MembershipPlansScreen() {
               ),
               membershipUpdatedAt: serverTimestamp(),
             });
+            try {
+              await notifySubscriptionConfirmed(uid);
+            } catch (notifErr) {
+              console.warn("[membership] subscription_confirmed notify failed:", notifErr);
+            }
           }
           await finishTransaction({ purchase, isConsumable: false } as any);
-          Alert.alert("Membership activated", "Your premium access is now active.", [
-            { text: "OK", onPress: () => router.back() },
-          ]);
+          router.back();
         } catch (e) {
           const message =
             e instanceof Error ? e.message : "Failed to activate your membership.";
@@ -226,8 +239,14 @@ export default function MembershipPlansScreen() {
 
         await finishTransaction({ purchase: existingPurchase, isConsumable: false } as any);
 
-        Alert.alert("Access Restored", "We found an active subscription. Your premium access is restored.");
-        router.back()
+        if (uid) {
+          try {
+            await notifySubscriptionConfirmed(uid);
+          } catch (notifErr) {
+            console.warn("[membership] subscription_confirmed notify failed:", notifErr);
+          }
+        }
+        router.back();
         setBuying(false);
         return; // Exit here, do not call requestPurchase
       }

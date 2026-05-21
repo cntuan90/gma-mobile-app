@@ -78,6 +78,10 @@ const KINDS_ALERT_WITH_VIEW_EVENT: ReadonlySet<NotificationKind> = new Set([
 /** Foreground Alert shows Dismiss + View Bookings button. */
 const KINDS_ALERT_WITH_VIEW_BOOKINGS: ReadonlySet<NotificationKind> = new Set([
   "event_booking_confirmed",
+]);
+
+/** Foreground Alert shows Dismiss + View membership / payments. */
+const KINDS_ALERT_WITH_VIEW_MEMBERSHIP: ReadonlySet<NotificationKind> = new Set([
   "subscription_confirmed",
   "subscription_cancelled",
 ]);
@@ -108,7 +112,7 @@ function navigateFromPushData(data: Record<string, string> | undefined) {
   // NOTE: We currently don't have any notification that deep-links to a single payment history, 
   // but will include this after payment is done
   if (kind && KINDS_NAVIGATE_TO_PAYMENT_HISTORY.has(kind)) {
-    router.push("/(profile)/payment-history" as any);
+    router.push("/(profile)/membership" as any);
   }
 }
 
@@ -291,6 +295,14 @@ export function FcmBootstrap() {
         Alert.alert(title, body, [
           { text: "Dismiss", style: "cancel" },
           { text: "View bookings", onPress: open },
+        ]);
+        return;
+      }
+
+      if (kind && KINDS_ALERT_WITH_VIEW_MEMBERSHIP.has(kind)) {
+        Alert.alert(title, body, [
+          { text: "Dismiss", style: "cancel" },
+          { text: "View membership", onPress: open },
         ]);
         return;
       }
