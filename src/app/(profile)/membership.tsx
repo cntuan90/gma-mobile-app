@@ -1,8 +1,10 @@
 import { AppHeader } from "@/components/AppHeader";
 import { useUser } from "@/hooks/useUser";
+import { auth, db, doc, serverTimestamp, updateDoc } from "@/services/authService";
 import { colors } from "@/theme/ThemeProvider";
 import { useRouter } from "expo-router";
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
+import { getAvailablePurchases } from "react-native-iap";
 import {
   ActivityIndicator,
   Alert,
@@ -28,32 +30,95 @@ import {
 export default function MembershipScreen() {
   const router = useRouter();
   const { userDoc, loading } = useUser();
+  const autoRenew = userDoc?.membershipAutoRenew ?? true;
   const [showCancelModal, setShowCancelModal] = useState(false);
   const isMember = userDoc?.membershipStatus === "active";
   const membershipStatus = userDoc?.membershipStatus ?? (isMember ? "active" : "inactive");
   const membershipUpdatedAt = userDoc?.membershipUpdatedAt;
 
   /**
-   * @summary Confirms subscription cancellation and navigates back.
-   * @throws {never} Alert flow handles user interaction without throwing.
-   * @Returns {void} Closes modal and processes cancellation flow.
+   * Fallback when RTDN is delayed or not configured: read auto-renew from Play on device.
    */
-  const handleCancelSave = () => {
+  useEffect(() => {
+    if (loading || userDoc?.membershipProvider !== "google_play" || !userDoc?.membershipSku) {
+      return;
+    }
+
+    let cancelled = false;
+
+    const syncFromPlay = async () => {
+      try {
+        const purchases = await getAvailablePurchases();
+        if (cancelled) return;
+
+        const sku = userDoc.membershipSku;
+        const match = purchases.find((p) => p.productId === sku);
+        if (!match) return;
+
+        const purchase = match as {
+          isAutoRenewing?: boolean;
+          autoRenewingAndroid?: boolean;
+          purchaseToken?: string;
+        };
+        const autoRenew =
+          purchase.isAutoRenewing ??
+          purchase.autoRenewingAndroid ??
+          userDoc.membershipAutoRenew ??
+          true;
+        const purchaseToken = String(purchase.purchaseToken ?? "").trim();
+
+        const uid = auth.currentUser?.uid;
+        if (!uid) return;
+
+        const updates: Record<string, unknown> = {};
+        if (userDoc.membershipAutoRenew !== autoRenew) {
+          updates.membershipAutoRenew = autoRenew;
+        }
+        if (purchaseToken && userDoc.membershipPurchaseToken !== purchaseToken) {
+          updates.membershipPurchaseToken = purchaseToken;
+        }
+        if (!Object.keys(updates).length) return;
+
+        updates.membershipUpdatedAt = serverTimestamp();
+        await updateDoc(doc(db, "users", uid), updates);
+      } catch {
+        // RTDN + Play API remain source of truth; ignore transient billing errors.
+      }
+    };
+
+    void syncFromPlay();
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    loading,
+    userDoc?.membershipProvider,
+    userDoc?.membershipSku,
+    userDoc?.membershipAutoRenew,
+    userDoc?.membershipPurchaseToken,
+  ]);
+
+  const PLAY_SUBSCRIPTIONS_URL =
+    "https://play.google.com/store/account/subscriptions";
+
+  /**
+   * @summary Opens Google Play subscription settings (no local Firestore writes).
+   * Membership status is updated server-side when Play sends RTDN to Cloud Functions.
+   * @throws {never} Linking errors are handled without throwing.
+   * @Returns {Promise<void>} Closes modal and opens Play subscriptions when possible.
+   */
+  const handleCancelSave = async () => {
     setShowCancelModal(false);
-    Alert.alert("Cancel Subscription", "You can cancel in Google Play subscription settings.", [
-      {
-        text: "Open Google Play",
-        onPress: async () => {
-          const url = "https://play.google.com/store/account/subscriptions";
-          const supported = await Linking.canOpenURL(url);
-          if (supported) await Linking.openURL(url);
-        },
-      },
-      {
-        text: "Close",
-        style: "cancel",
-      },
-    ]);
+    const supported = await Linking.canOpenURL(PLAY_SUBSCRIPTIONS_URL);
+    if (supported) {
+      await Linking.openURL(PLAY_SUBSCRIPTIONS_URL);
+      return;
+    }
+    Alert.alert(
+      "Manage subscription",
+      "Open Google Play → Payments & subscriptions → Subscriptions to cancel or change your plan.",
+      [{ text: "OK" }],
+    );
   };
 
   return (
@@ -77,6 +142,11 @@ export default function MembershipScreen() {
           ) : (
             <>
               <Text style={styles.planMeta}>Status: {membershipStatus}</Text>
+              {!autoRenew && isMember && (
+                  <Text style={{color: '#D9534F', fontWeight: '600', marginTop: 4}}>
+                    ⚠️ Plan scheduled to close at end of billing cycle
+                  </Text>
+              )}
               <Text style={styles.planMeta}>
                 Last Updated:{" "}
                 {membershipUpdatedAt?.toDate
@@ -111,6 +181,16 @@ export default function MembershipScreen() {
             {isMember ? "Upgrade Membership" : "See premium plans"}
           </Text>
         </Pressable>
+        {membershipStatus !== "active" && (
+            <Pressable
+                style={styles.primaryButton}
+                onPress={() => router.push("/(profile)/membership-plans")}
+            >
+              <Text style={styles.primaryButtonText}>
+                {isMember ? "Change / Upgrade plan" : "See premium plans"}
+              </Text>
+            </Pressable>
+        )}
 
         {isMember ? (
           <Pressable
@@ -120,6 +200,12 @@ export default function MembershipScreen() {
             <Text style={styles.secondaryButtonText}>Cancel Membership</Text>
           </Pressable>
         ) : null}
+        <Pressable
+          style={styles.secondaryButton}
+          onPress={() => setShowCancelModal(true)}
+        >
+          <Text style={styles.secondaryButtonText}>Manage subscription</Text>
+        </Pressable>
       </ScrollView>
 
       <Modal
@@ -143,15 +229,15 @@ export default function MembershipScreen() {
             <Text style={styles.modalList}>• Unlimited access to courses</Text>
 
             <View style={styles.modalButtons}>
-              <Pressable style={styles.saveButton} onPress={handleCancelSave}>
-                <Text style={styles.saveButtonText}>Save</Text>
+              <Pressable style={styles.saveButton} onPress={() => void handleCancelSave()}>
+                <Text style={styles.saveButtonText}>Go to Google Play</Text>
               </Pressable>
 
               <Pressable
-                style={styles.cancelButton}
-                onPress={() => setShowCancelModal(false)}
+                  style={styles.cancelButton}
+                  onPress={() => setShowCancelModal(false)}
               >
-                <Text style={styles.cancelButtonText}>Cancel</Text>
+                <Text style={styles.cancelButtonText}>Keep My Plan</Text>
               </Pressable>
             </View>
           </View>

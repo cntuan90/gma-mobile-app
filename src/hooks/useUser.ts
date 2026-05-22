@@ -74,6 +74,10 @@ export function useUser(): UseUserState {
             typeof data.membershipPurchaseToken === "string"
               ? data.membershipPurchaseToken
               : undefined,
+          membershipAutoRenew:
+            typeof data.membershipAutoRenew === "boolean"
+              ? data.membershipAutoRenew
+              : undefined,
           membershipUpdatedAt: (data.membershipUpdatedAt as any) ?? null,
         });
         setLoading(false);

@@ -30,6 +30,7 @@ export type UserDoc = {
   membershipProvider?: "google_play" | string;
   membershipSku?: string;
   membershipPurchaseToken?: string;
+  membershipAutoRenew?: boolean;
   membershipUpdatedAt?: FirebaseFirestoreTypes.Timestamp | null;
 
   tracking_logs?: TrackingLog[];

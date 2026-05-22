@@ -60,13 +60,18 @@ export default function MembershipPlansScreen() {
         try {
           const uid = auth.currentUser?.uid;
           if (uid) {
+            const purchaseToken = String(purchase?.purchaseToken ?? "").trim();
+            if (!purchaseToken) {
+              throw new Error(
+                "Google Play purchase token missing; membership cannot sync on cancel.",
+              );
+            }
             await updateDoc(doc(db, "users", uid), {
               membershipStatus: "active",
+              membershipAutoRenew: true,
               membershipProvider: "google_play",
               membershipSku: String(purchase?.productId ?? ""),
-              membershipPurchaseToken: String(
-                purchase?.purchaseToken ?? purchase?.transactionId ?? "",
-              ),
+              membershipPurchaseToken: purchaseToken,
               membershipUpdatedAt: serverTimestamp(),
             });
             try {
@@ -232,11 +237,18 @@ export default function MembershipPlansScreen() {
 
         const uid = auth.currentUser?.uid;
         if (uid) {
+          const restoreToken = String(existingPurchase.purchaseToken ?? "").trim();
+          if (!restoreToken) {
+            throw new Error(
+              "Google Play purchase token missing; membership cannot sync on cancel.",
+            );
+          }
           await updateDoc(doc(db, "users", uid), {
             membershipStatus: "active",
+            membershipAutoRenew: true,
             membershipProvider: "google_play",
             membershipSku: existingPurchase.productId,
-            membershipPurchaseToken: existingPurchase.purchaseToken,
+            membershipPurchaseToken: restoreToken,
             membershipUpdatedAt: serverTimestamp(),
           });
         }
