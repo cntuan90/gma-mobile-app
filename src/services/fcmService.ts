@@ -11,7 +11,8 @@ import {
   serverTimestamp,
   updateDoc,
 } from "@react-native-firebase/firestore";
-import { getMessaging, getToken, deleteToken, requestPermission } from "@react-native-firebase/messaging";
+import { isMessagingPermissionGranted } from "@/services/notificationPermission";
+import { getMessaging, getToken, deleteToken } from "@react-native-firebase/messaging";
 
 /**
  * @summary Registers the device FCM token on `users/{userId}`.
@@ -22,7 +23,10 @@ import { getMessaging, getToken, deleteToken, requestPermission } from "@react-n
 export async function registerUserFcmToken(userId: string): Promise<void> {
   const messaging = getMessaging();
 
-  // get token (modular)
+  if (!(await isMessagingPermissionGranted())) {
+    return;
+  }
+
   const token = await getToken(messaging);
   if (!token) return;
 

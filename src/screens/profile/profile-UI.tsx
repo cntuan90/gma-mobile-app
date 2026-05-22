@@ -48,12 +48,6 @@ export default function ProfileUI({
       path: "/(profile)/edit-interests",
     },
     {
-      id: "payment",
-      label: "Payment Methods",
-      path: "/(profile)/payment-methods", 
-    },
-    
-    {
       id: "bookings",
       label: "My Bookings",
       path: "/(profile)/booked-events", 

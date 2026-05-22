@@ -15,6 +15,10 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import {
+  FREE_PLAN_BENEFITS,
+  PREMIUM_PLAN_BENEFITS,
+} from "@/constants/membershipBenefits";
 
 type BillingOfferOption = {
   productId: string;
@@ -295,9 +299,11 @@ export default function MembershipPlansScreen() {
         >
           <Text style={styles.planName}>Free Plan</Text>
           <Text style={styles.planPrice}>Free</Text>
-          <Text style={styles.planDesc}>Browse events</Text>
-          <Text style={styles.planDesc}>RSVP to events</Text>
-          <Text style={styles.planDesc}>Access learning content</Text>
+          {FREE_PLAN_BENEFITS.shortItems.map((item) => (
+            <Text key={item} style={styles.planDesc}>
+              {item}
+            </Text>
+          ))}
         </Pressable>
 
         <Pressable
@@ -311,10 +317,11 @@ export default function MembershipPlansScreen() {
             <Text style={styles.planName}>Premium Plan (Google Play)</Text>
           </View>
 
-          <Text style={styles.planDesc}>Early access to selected events</Text>
-          <Text style={styles.planDesc}>Event discounts</Text>
-          <Text style={styles.planDesc}>Priority booking</Text>
-          <Text style={styles.planDesc}>Exclusive content</Text>
+          {PREMIUM_PLAN_BENEFITS.shortItems.map((item) => (
+            <Text key={item} style={styles.planDesc}>
+              {item}
+            </Text>
+          ))}
 
           {loading ? (
             <View style={styles.loaderWrap}>
@@ -372,12 +379,13 @@ export default function MembershipPlansScreen() {
         </Pressable>
 
         <Pressable
-          onPress={() =>
-            Alert.alert(
-              "Plan Details",
-              "Premium gives you early access, discounts, and priority booking.",
-            )
-          }
+          onPress={() => {
+            const details =
+              selectedPlan === "free"
+                ? FREE_PLAN_BENEFITS
+                : PREMIUM_PLAN_BENEFITS;
+            Alert.alert(details.learnMoreTitle, details.learnMoreMessage);
+          }}
         >
           <Text style={styles.learnMore}>Learn more</Text>
         </Pressable>

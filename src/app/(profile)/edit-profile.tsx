@@ -9,6 +9,10 @@ import {
   ProfileFormData,
 } from "@/screens/profile/edit-profile-UI";
 import { auth, db } from "@/services/authService";
+import {
+  isLocalProfileImageUri,
+  uploadUserProfileAvatar,
+} from "@/services/profileImageStorage";
 import { colors } from "@/theme/ThemeProvider";
 import { updateEmail, updatePassword } from "@react-native-firebase/auth";
 import {
@@ -99,39 +103,6 @@ export default function EditProfileRoute() {
    * @throws {never} Errors are handled through targeted alert messages.
    * @Returns {Promise<void>} Resolves when save flow completes.
    */
-  const uploadProfileImage = async (localUri: string): Promise<string> => {
-    const cloudName = process.env.EXPO_PUBLIC_CLOUDINARY_CLOUD_NAME;
-    const uploadPreset = process.env.EXPO_PUBLIC_CLOUDINARY_UPLOAD_PRESET;
-
-    if (!cloudName || !uploadPreset) {
-      throw new Error("Cloudinary config missing. Add cloud name and upload preset.");
-    }
-
-    const formData = new FormData();
-    formData.append("file", {
-      uri: localUri,
-      type: "image/jpeg",
-      name: "profile.jpg",
-    } as any);
-    formData.append("upload_preset", uploadPreset);
-    formData.append("folder", "profile_photos");
-
-    const response = await fetch(
-      `https://api.cloudinary.com/v1_1/${cloudName}/image/upload`,
-      {
-        method: "POST",
-        body: formData,
-      },
-    );
-
-    const payload = await response.json();
-    if (!response.ok || !payload?.secure_url) {
-      throw new Error(payload?.error?.message ?? "Image upload failed");
-    }
-
-    return String(payload.secure_url);
-  };
-
   const handleSave = async (data: ProfileFormData, profileImageUri?: string) => {
     // Stores the current user account in the user var.
     const user = auth.currentUser;
@@ -159,8 +130,11 @@ export default function EditProfileRoute() {
         updatedAt: Timestamp.now(),
       };
 
-      if (profileImageUri) {
-        const uploadedPhotoUrl = await uploadProfileImage(profileImageUri);
+      if (profileImageUri && isLocalProfileImageUri(profileImageUri)) {
+        const uploadedPhotoUrl = await uploadUserProfileAvatar(
+          user.uid,
+          profileImageUri,
+        );
         updatePayload.photoURL = uploadedPhotoUrl;
       }
 
@@ -179,7 +153,11 @@ export default function EditProfileRoute() {
         );
       } else {
         console.error("Save Error:", error);
-        Alert.alert("Save Failed", "Please ensure the email is valid.");
+        const message =
+          typeof error?.message === "string" && error.message.trim()
+            ? error.message
+            : "Please ensure the email is valid.";
+        Alert.alert("Save Failed", message);
       }
     }
   };

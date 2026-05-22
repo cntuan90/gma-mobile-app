@@ -9,26 +9,24 @@ import {
   unregisterUserFcmToken,
 } from "@/services/fcmService";
 import {
+  isMessagingPermissionGranted,
+  promptMessagingPermissionOnce,
+} from "@/services/notificationPermission";
+import {
   parseNotificationKind,
   type NotificationKind,
 } from "@/types/notificationKinds";
 import { isNotificationKindEnabled } from "@/types/notificationSettings";
 import {
   getMessaging,
-  hasPermission,
-  requestPermission,
   onTokenRefresh,
   onNotificationOpenedApp,
   getInitialNotification,
   onMessage,
 } from "@react-native-firebase/messaging";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import { router } from "expo-router";
 import { useEffect, useRef } from "react";
 import { Alert } from "react-native";
-
-/** Once set, we never show the custom pre-prompt again (OS prompt only if user taps Allow). */
-const NOTIF_PREPROMPT_SHOWN_KEY = "notif_preprompt_shown_v1";
 
 /**
  * @summary Coerces FCM title/body fields to a display string with a fallback.
@@ -134,9 +132,7 @@ export function FcmBootstrap() {
   const pushOnRef = useRef(pushOn);
   pushOnRef.current = pushOn;
 
-  // ── Effect 1: Permission ──────────────────────────────────────────────────
-  // Uses messaging().hasPermission / requestPermission — works on Android
-  // (all API levels) and iOS without any version gate.
+  // ── Effect 1: One-time OS permission (like location requestForegroundPermissionsAsync) ──
   useEffect(() => {
     const uid = user?.uid;
     const ready = !!uid && !!user.emailVerified && isProfileValidated === true;
@@ -144,48 +140,14 @@ export function FcmBootstrap() {
 
     void (async () => {
       try {
-        // hasPermission: 1=AUTHORIZED, 2=PROVISIONAL, 3=EPHEMERAL — all mean granted.
-        const messaging = getMessaging();
-        const status = await hasPermission(messaging);
-        if (status > 0) return;
+        if (await isMessagingPermissionGranted()) return;
 
-        const prepromptShown = await AsyncStorage.getItem(
-          NOTIF_PREPROMPT_SHOWN_KEY,
-        );
-        if (prepromptShown === "1") return;
-
-        await new Promise<void>((resolve) => {
-          Alert.alert(
-            "Stay in the loop",
-            "Turn on alerts on this device for booking confirmations, event reminders, and other updates you allow in Settings.",
-            [
-              {
-                text: "Not Now",
-                style: "cancel",
-                onPress: () => {
-                  void AsyncStorage.setItem(NOTIF_PREPROMPT_SHOWN_KEY, "1").finally(
-                    () => resolve(),
-                  );
-                },
-              },
-              {
-                text: "Allow",
-                onPress: () => {
-                  void (async () => {
-                    await AsyncStorage.setItem(NOTIF_PREPROMPT_SHOWN_KEY, "1");
-                    await requestPermission(messaging);
-                  })()
-                    .catch((e) => {
-                      console.warn("[FCM] permission request failed:", e);
-                    })
-                    .finally(() => resolve());
-                },
-              },
-            ],
-          );
-        });
+        const granted = await promptMessagingPermissionOnce(uid);
+        if (granted && pushOnRef.current) {
+          await registerUserFcmToken(uid);
+        }
       } catch (e) {
-        console.warn("[FCM] permission preprompt failed:", e);
+        console.warn("[FCM] permission prompt failed:", e);
       }
     })();
   }, [user?.uid, user?.emailVerified, isProfileValidated]);

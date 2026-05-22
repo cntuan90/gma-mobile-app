@@ -37,7 +37,7 @@ type NotificationQueueDoc = {
 const DEFAULT_MEMBER_SETTINGS: MemberSettings = {
   pushNotification: true,
   specialOffers: true,
-  productUpdate: false,
+  productUpdate: true,
   paymentReminder: true,
   upcomingEventReminders: true,
 };

@@ -17,7 +17,7 @@ export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
   pushNotification: true,
   smsNotification: false,
   specialOffers: true,
-  productUpdate: false,
+  productUpdate: true,
   paymentReminder: true,
   upcomingEventReminders: true,
 };

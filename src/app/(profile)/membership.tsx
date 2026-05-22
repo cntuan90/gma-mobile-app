@@ -15,6 +15,10 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import {
+  FREE_PLAN_BENEFITS,
+  PREMIUM_PLAN_BENEFITS,
+} from "@/constants/membershipBenefits";
 
 /**
  * @summary Displays active membership details and provides plan management actions.
@@ -36,7 +40,7 @@ export default function MembershipScreen() {
    */
   const handleCancelSave = () => {
     setShowCancelModal(false);
-    Alert.alert("Manage subscription", "You can cancel in Google Play subscription settings.", [
+    Alert.alert("Cancel Subscription", "You can cancel in Google Play subscription settings.", [
       {
         text: "Open Google Play",
         onPress: async () => {
@@ -66,13 +70,13 @@ export default function MembershipScreen() {
       >
         <View style={styles.planCard}>
           <Text style={styles.planTitle}>
-            Current Plan: {isMember ? "GMA Premium" : "Free"}
+            Current Membership: {isMember ? "GMA Premium" : "Free"}
           </Text>
           {loading ? (
             <ActivityIndicator color={colors.primary} />
           ) : (
             <>
-              <Text style={styles.planMeta}>Membership Status: {membershipStatus}</Text>
+              <Text style={styles.planMeta}>Status: {membershipStatus}</Text>
               <Text style={styles.planMeta}>
                 Last Updated:{" "}
                 {membershipUpdatedAt?.toDate
@@ -84,10 +88,19 @@ export default function MembershipScreen() {
         </View>
 
         <View style={styles.benefitsCard}>
-          <Text style={styles.sectionTitle}>Your Benefits</Text>
-          <Text style={styles.benefitItem}>☑ Early event access</Text>
-          <Text style={styles.benefitItem}>☑ Discount Tickets</Text>
-          <Text style={styles.benefitItem}>☑ Priority Booking</Text>
+          <Text style={styles.sectionTitle}>
+            {isMember ? PREMIUM_PLAN_BENEFITS.title : FREE_PLAN_BENEFITS.title}
+          </Text>
+          {(isMember
+            ? PREMIUM_PLAN_BENEFITS.shortItems
+            : FREE_PLAN_BENEFITS.shortItems
+          ).map(
+            (benefit) => (
+              <Text key={benefit} style={styles.benefitItem}>
+                ☑ {benefit}
+              </Text>
+            ),
+          )}
         </View>
 
         <Pressable
@@ -95,23 +108,18 @@ export default function MembershipScreen() {
           onPress={() => router.push("/(profile)/membership-plans")}
         >
           <Text style={styles.primaryButtonText}>
-            {isMember ? "Change / Upgrade plan" : "See premium plans"}
+            {isMember ? "Upgrade Membership" : "See premium plans"}
           </Text>
         </Pressable>
 
-        <Pressable
-          style={styles.secondaryButton}
-          onPress={() => setShowCancelModal(true)}
-        >
-          <Text style={styles.secondaryButtonText}>Manage subscription</Text>
-        </Pressable>
-
-        <Pressable
-          style={styles.secondaryButton}
-          onPress={() => router.push("/(profile)/payment-history")}
-        >
-          <Text style={styles.secondaryButtonText}>View payment history</Text>
-        </Pressable>
+        {isMember ? (
+          <Pressable
+            style={styles.secondaryButton}
+            onPress={() => setShowCancelModal(true)}
+          >
+            <Text style={styles.secondaryButtonText}>Cancel Membership</Text>
+          </Pressable>
+        ) : null}
       </ScrollView>
 
       <Modal
@@ -122,9 +130,9 @@ export default function MembershipScreen() {
       >
         <View style={styles.modalOverlay}>
           <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>Cancel Premium Plan?</Text>
+            <Text style={styles.modalTitle}>Cancel GMA Premium?</Text>
             <Text style={styles.modalText}>
-              We’re sorry to see you go. Cancelling your premium plan will
+              We’re sorry to see you go. Cancelling your subscription to GMA Premium will
               result in the loss of all premium features.
             </Text>
 

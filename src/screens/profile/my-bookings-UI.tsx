@@ -9,6 +9,7 @@ import {
   Alert,
   FlatList,
   Pressable,
+  RefreshControl,
   StyleSheet,
   Text,
   View,
@@ -30,6 +31,8 @@ function dietaryDisplayText(item: Booking): string | undefined {
 interface BookedEventsUIProps {
   events: Booking[];
   loading: boolean;
+  refreshing?: boolean;
+  onRefresh?: () => void;
   cancellingBookingId?: string | null;
   onBack: () => void;
   onPressCard: (event: Booking) => void;
@@ -39,7 +42,9 @@ interface BookedEventsUIProps {
 /**
  * @summary Renders the user's booked events list with ticket/payment metadata.
  * @param events - Booking records to display.
- * @param loading - Loading state for bookings fetch.
+ * @param loading - Initial loading state (full-screen spinner).
+ * @param refreshing - Pull-to-refresh in progress.
+ * @param onRefresh - Pull-to-refresh callback.
  * @param cancellingBookingId - When set, shows a spinner on that row's cancel action.
  * @param onBack - Back navigation callback.
  * @param onPressCard - Event-card press callback.
@@ -50,6 +55,8 @@ interface BookedEventsUIProps {
 export const BookedEventsUI = ({
   events,
   loading,
+  refreshing = false,
+  onRefresh,
   cancellingBookingId,
   onBack,
   onPressCard,
@@ -159,7 +166,7 @@ export const BookedEventsUI = ({
     <SafeAreaView style={styles.safe} edges={["top"]}>
       <AppHeader title="Booked Events" showBack={true} />
 
-      {loading ? (
+      {loading && !refreshing ? (
         <View style={styles.center}>
           <ActivityIndicator size="large" color={colors.primary} />
         </View>
@@ -168,9 +175,22 @@ export const BookedEventsUI = ({
           data={events}
           renderItem={renderItem}
           keyExtractor={(item) => item.id}
-          contentContainerStyle={styles.listPadding}
+          contentContainerStyle={[
+            styles.listPadding,
+            events.length === 0 && styles.listPaddingEmpty,
+          ]}
+          refreshControl={
+            onRefresh ? (
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={onRefresh}
+                tintColor={colors.primary}
+                colors={[colors.primary]}
+              />
+            ) : undefined
+          }
           ListEmptyComponent={
-            <View style={styles.center}>
+            <View style={styles.emptyWrap}>
               <Ionicons
                 name="book-outline"
                 size={60}
@@ -220,6 +240,15 @@ const styles = StyleSheet.create({
   },
 
   listPadding: { padding: 16 },
+  listPaddingEmpty: {
+    flexGrow: 1,
+  },
+  emptyWrap: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    marginTop: 100,
+  },
   rsvpBtn: {
     backgroundColor: colors.saveBtnColor,
     padding: 10,

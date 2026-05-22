@@ -1,19 +1,21 @@
 import { AppHeader } from "@/components/AppHeader";
+import { isLocalProfileImageUri } from "@/services/profileImageStorage";
 import { colors } from "@/theme/ThemeProvider";
 import * as ImagePicker from "expo-image-picker";
 import React, { useState } from "react";
 import {
+  ActivityIndicator,
   Alert,
   Image,
   KeyboardAvoidingView,
+  Modal,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
-  View,
+  View
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -26,7 +28,7 @@ export interface ProfileFormData {
 }
 
 interface Props {
-  onSave: (data: ProfileFormData, profileImageUri?: string) => void;
+  onSave: (data: ProfileFormData, profileImageUri?: string) => Promise<void>;
   onBack: () => void;
   initialData: ProfileFormData | null;
   initialPhotoURL?: string;
@@ -47,6 +49,8 @@ export function EditProfileScreen({
   initialPhotoURL,
 }: Props) {
   // --- STATE ---
+  const [saving, setSaving] = useState(false);
+
   // Stores the user's input values for each field in the form.
   const [firstName, setFirstName] = useState(initialData?.firstName || "");
   const [lastName, setLastName] = useState(initialData?.lastName || "");
@@ -59,6 +63,8 @@ export function EditProfileScreen({
   );
 
   const handlePickImage = async () => {
+    if (saving) return;
+
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permission.granted) return;
 
@@ -80,7 +86,9 @@ export function EditProfileScreen({
    * @throws {never} Validation failures return early with alerts.
    * @Returns {void} Submits save when valid.
    */
-  const handleSavePress = () => {
+  const handleSavePress = async () => {
+    if (saving) return;
+
     if (
       !firstName.trim() ||
       !lastName.trim() ||
@@ -101,21 +109,46 @@ export function EditProfileScreen({
       return;
     }
 
-    onSave(
-      {
-        firstName: firstName.trim(),
-        lastName: lastName.trim(),
-        gender: gender.trim(),
-        password,
-        email: email.trim(),
-      },
-      profileImageUri ?? undefined,
-    );
+    const imageUri = profileImageUri ?? undefined;
+    setSaving(true);
+    try {
+      await new Promise<void>((resolve) => {
+        requestAnimationFrame(() => resolve());
+      });
+      await onSave(
+        {
+          firstName: firstName.trim(),
+          lastName: lastName.trim(),
+          gender: gender.trim(),
+          password,
+          email: email.trim(),
+        },
+        imageUri,
+      );
+    } finally {
+      setSaving(false);
+    }
   };
+
+  const savingMessage =
+    profileImageUri && isLocalProfileImageUri(profileImageUri)
+      ? "Uploading photo…"
+      : "Saving profile…";
 
   return (
     <SafeAreaView style={styles.safe}>
-      <AppHeader title="Edit Profile" showBack onPressBack={onBack} />
+      <Modal transparent visible={saving} animationType="fade">
+        <View style={styles.loadingOverlay}>
+          <ActivityIndicator size="large" color={colors.primary} />
+          <Text style={styles.loadingText}>{savingMessage}</Text>
+        </View>
+      </Modal>
+
+      <AppHeader
+        title="Edit Profile"
+        showBack
+        onPressBack={saving ? () => {} : onBack}
+      />
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : undefined}
         style={{ flex: 1 }}
@@ -127,6 +160,7 @@ export function EditProfileScreen({
                 style={styles.avatarButton}
                 onPress={handlePickImage}
                 activeOpacity={0.8}
+                disabled={saving}
               >
                 {profileImageUri ? (
                   <Image source={{ uri: profileImageUri }} style={styles.avatarImage} />
@@ -210,13 +244,23 @@ export function EditProfileScreen({
             />
 
             <View style={styles.row}>
-              <Pressable style={styles.btnSave} onPress={handleSavePress}>
+              <TouchableOpacity
+                style={[styles.btnSave, saving && styles.btnDisabled]}
+                onPress={() => void handleSavePress()}
+                disabled={saving}
+                activeOpacity={0.8}
+              >
                 <Text style={styles.btnText}>Save</Text>
-              </Pressable>
+              </TouchableOpacity>
 
-              <Pressable style={styles.btnCancel} onPress={onBack}>
+              <TouchableOpacity
+                style={[styles.btnCancel, saving && styles.btnDisabled]}
+                onPress={onBack}
+                disabled={saving}
+                activeOpacity={0.8}
+              >
                 <Text style={styles.btnText}>Cancel</Text>
-              </Pressable>
+              </TouchableOpacity>
             </View>
           </View>
         </ScrollView>
@@ -227,6 +271,18 @@ export function EditProfileScreen({
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.textOnPrimary },
+  loadingOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(255, 255, 255, 0.9)",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  loadingText: {
+    marginTop: 15,
+    fontSize: 16,
+    color: colors.primary,
+    fontWeight: "600",
+  },
   container: { padding: 20 },
   card: {
     backgroundColor: colors.background,
@@ -334,4 +390,5 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   btnText: { color: colors.textOnPrimary, fontWeight: "bold" },
+  btnDisabled: { opacity: 0.6 },
 });

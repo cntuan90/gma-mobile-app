@@ -3,6 +3,11 @@ import { useAppLocation } from "@/context/GlobalContext";
 import { useAuth } from "@/hooks/useAuth";
 import { useUserNotificationSettings } from "@/hooks/useUserNotificationSettings";
 import { db, doc } from "@/services/authService";
+import { registerUserFcmToken } from "@/services/fcmService";
+import {
+  isMessagingPermissionGranted,
+  requestMessagingPermission,
+} from "@/services/notificationPermission";
 import { colors } from "@/theme/ThemeProvider";
 import type { NotificationSettings } from "@/types/notificationSettings";
 import {
@@ -177,6 +182,17 @@ export default function NotificationSettingsScreen() {
   const { settings, loading } = useUserNotificationSettings();
   const [savingKey, setSavingKey] = useState<string | null>(null);
 
+  useFocusEffect(
+    useCallback(() => {
+      if (!uid || !settings.pushNotification) return;
+      void (async () => {
+        if (await isMessagingPermissionGranted()) {
+          await registerUserFcmToken(uid);
+        }
+      })();
+    }, [uid, settings.pushNotification]),
+  );
+
   const persist = async (
     key: keyof NotificationSettings,
     value: boolean,
@@ -194,6 +210,11 @@ export default function NotificationSettingsScreen() {
         payload[`notificationSettingsSince.${key}`] = serverTimestamp();
       }
       await updateDoc(doc(db, "users", uid), payload);
+      if (key === "pushNotification" && value) {
+        void requestMessagingPermission().then((granted) => {
+          if (granted) void registerUserFcmToken(uid);
+        });
+      }
     } catch (e) {
       console.warn("[notificationSettings] save failed:", e);
       Alert.alert("Error", "Could not save your preference. Try again.");

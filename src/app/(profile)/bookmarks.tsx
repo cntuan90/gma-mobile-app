@@ -9,7 +9,7 @@ import {
   query,
 } from "@react-native-firebase/firestore";
 import { useRouter } from "expo-router";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert } from "react-native";
 
 /**
@@ -27,52 +27,59 @@ export default function BookmarksRoute() {
   // Accesses the bookmarkedIds and toggleBookmark function from the bookmark context.
   const { bookmarkedIds, toggleBookmark } = useBookmarks();
   
-  // Stores a boolean in the loading var to track the background data fetching.
+  // Initial full-screen load only; pull-to-refresh uses `refreshing` instead.
   const [loading, setLoading] = useState<boolean>(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const hasLoadedOnce = useRef(false);
 
-  useEffect(() => {
-    let mounted = true;
-    /**
-     * @summary Loads events and learning content, then reconciles bookmark flags.
-     * @throws {never} Errors are caught and surfaced to the user.
-     * @Returns {Promise<void>} Resolves when fetch and state updates complete.
-     */
-    const fetchData = async () => {
-      setLoading(true);
+  /**
+   * @summary Loads events and learning content, then reconciles bookmark flags.
+   * @param fromPullRefresh - When true, shows pull-to-refresh indicator instead of full-screen loader.
+   */
+  const loadBookmarks = useCallback(
+    async (fromPullRefresh: boolean) => {
+      if (fromPullRefresh) {
+        setRefreshing(true);
+      } else if (!hasLoadedOnce.current) {
+        setLoading(true);
+      }
+
       try {
-        // Fetch ALL events
         const eventsSnap = await getDocs(query(collection(db, "events")));
         const eventRows: EventDoc[] = eventsSnap.docs.map(
           (d: FirebaseFirestoreTypes.QueryDocumentSnapshot): EventDoc => ({
             ...(d.data() as Omit<EventDoc, "id">),
             id: d.id,
-          })
+          }),
         );
 
-
-        // Fetch ALL learning contents 
-        const learningSnap = await getDocs(query(collection(db, "learningVideos")));
+        const learningSnap = await getDocs(
+          query(collection(db, "learningVideos")),
+        );
         const learningRows: LearningDoc[] = learningSnap.docs.map(
           (d: FirebaseFirestoreTypes.QueryDocumentSnapshot): LearningDoc => ({
             ...(d.data() as Omit<LearningDoc, "id">),
             id: d.id,
             isBookmarked: !!bookmarkedIds[d.id],
-          })
+          }),
         );
-        if (mounted) {
-          setAllEvents(eventRows);
-          setAllLearningContents(learningRows);
-        }
-      } catch (e: any) {
+
+        setAllEvents(eventRows);
+        setAllLearningContents(learningRows);
+      } catch {
         Alert.alert("Error", "Failed to load your bookmarks.");
       } finally {
-        if (mounted) setLoading(false);
+        setLoading(false);
+        setRefreshing(false);
+        hasLoadedOnce.current = true;
       }
-    };
+    },
+    [bookmarkedIds],
+  );
 
-    fetchData();
-    return () => { mounted = false; };
-  }, [bookmarkedIds]); // Refetch data when bookmarks change to ensure UI is up-to-date
+  useEffect(() => {
+    void loadBookmarks(false);
+  }, [loadBookmarks]);
 
   // Stores the resulting filtered array in the bookmarkedEvents var.
   const bookmarkedEvents = useMemo(
@@ -94,6 +101,8 @@ export default function BookmarksRoute() {
       events={bookmarkedEvents}
       learningContents={bookmarkedLearningContents}
       loading={loading}
+      refreshing={refreshing}
+      onRefresh={() => void loadBookmarks(true)}
       onBack={() => router.back()}
       onPressCard={(item) => router.push({
         pathname: "/event/event-details",

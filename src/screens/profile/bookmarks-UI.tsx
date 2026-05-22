@@ -7,6 +7,7 @@ import { Ionicons } from "@expo/vector-icons";
 import React from "react";
 import {
   ActivityIndicator,
+  RefreshControl,
   SectionList,
   StyleSheet,
   Text,
@@ -18,6 +19,8 @@ interface BookmarkedEventsUIProps {
   events: EventDoc[];
   learningContents: LearningDoc[];
   loading: boolean;
+  refreshing?: boolean;
+  onRefresh?: () => void;
   onBack: () => void;
   onPressCard: (event: EventDoc) => void;
   onRemoveBookmark: (item: EventDoc | LearningDoc) => Promise<void>;
@@ -30,7 +33,9 @@ interface BookmarkedEventsUIProps {
  * @summary Renders bookmarked events and learning content grouped by section.
  * @param events - Bookmarked event records.
  * @param learningContents - Bookmarked learning records.
- * @param loading - Loading state for bookmark hydration.
+ * @param loading - Initial loading state (full-screen spinner).
+ * @param refreshing - Pull-to-refresh in progress.
+ * @param onRefresh - Pull-to-refresh callback.
  * @param onBack - Back navigation callback.
  * @param onPressCard - Event-card press callback.
  * @param onRemoveBookmark - Event bookmark removal callback.
@@ -44,6 +49,8 @@ export const BookmarksUI = ({
   events,
   learningContents,
   loading,
+  refreshing = false,
+  onRefresh,
   onBack,
   onPressCard,
   onRemoveBookmark,
@@ -67,20 +74,40 @@ export const BookmarksUI = ({
     <SafeAreaView style={styles.safe} edges={["top"]}>
       <AppHeader title="Bookmarks" showBack={true} />
 
-      {loading ? (
+      {loading && !refreshing ? (
         <View style={styles.center}>
           <ActivityIndicator size="large" color={colors.primary} />
-        </View>
-      ) : isEmpty ? (
-        <View style={styles.center}>
-          <Ionicons name="bookmark-outline" size={60} color={colors.darkGrey} />
-          <Text style={styles.emptyText}>No bookmarks yet!</Text>
         </View>
       ) : (
         <SectionList
           sections={sections}
           keyExtractor={(item) => item.id}
-          contentContainerStyle={styles.listPadding}
+          contentContainerStyle={[
+            styles.listPadding,
+            isEmpty && styles.listPaddingEmpty,
+          ]}
+          refreshControl={
+            onRefresh ? (
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={onRefresh}
+                tintColor={colors.primary}
+                colors={[colors.primary]}
+              />
+            ) : undefined
+          }
+          ListEmptyComponent={
+            isEmpty ? (
+              <View style={styles.emptyWrap}>
+                <Ionicons
+                  name="bookmark-outline"
+                  size={60}
+                  color={colors.darkGrey}
+                />
+                <Text style={styles.emptyText}>No bookmarks yet!</Text>
+              </View>
+            ) : null
+          }
           renderSectionHeader={({ section: { title } }) => (
             <Text style={styles.sectionTitle}>{title}</Text>
           )}
@@ -122,6 +149,15 @@ const styles = StyleSheet.create({
     marginTop: 100,
   },
   listPadding: { padding: 16 },
+  listPaddingEmpty: {
+    flexGrow: 1,
+  },
+  emptyWrap: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    marginTop: 100,
+  },
   sectionTitle: {
     fontSize: 18,
     fontWeight: "700",

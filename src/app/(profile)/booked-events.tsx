@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert } from "react-native";
 import {
   collection,
@@ -24,6 +24,8 @@ export default function BookedEventsRoute() {
   const [allEvents, setAllEvents] = useState<EventDoc[]>([]);
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const hasLoadedOnce = useRef(false);
   const [cancellingBookingId, setCancellingBookingId] = useState<string | null>(
     null,
   );
@@ -33,62 +35,55 @@ export default function BookedEventsRoute() {
     return s === "cancelled" || s === "canceled";
   }
 
-  useEffect(() => {
-    let mounted = true;
-
-    /**
-     * @summary Fetches event catalog and user booking rows from Firestore.
-     * @throws {never} Errors are caught and shown via alert.
-     * @Returns {Promise<void>} Resolves when booking data is loaded.
-     */
-    const fetchData = async () => {
+  /**
+   * @summary Fetches event catalog and user booking rows from Firestore.
+   * @param fromPullRefresh - When true, shows pull-to-refresh indicator instead of full-screen loader.
+   */
+  const loadBookings = useCallback(async (fromPullRefresh: boolean) => {
+    if (fromPullRefresh) {
+      setRefreshing(true);
+    } else if (!hasLoadedOnce.current) {
       setLoading(true);
+    }
 
-      try {
-        const uid = auth.currentUser?.uid;
-        if (!uid) return;
+    try {
+      const uid = auth.currentUser?.uid;
+      if (!uid) return;
 
-        // 1. Get ALL events
-        const eventsSnap = await getDocs(query(collection(db, "events")));
+      const eventsSnap = await getDocs(query(collection(db, "events")));
+      const eventRows: EventDoc[] = eventsSnap.docs.map(
+        (d: FirebaseFirestoreTypes.QueryDocumentSnapshot) => {
+          const data = d.data() as Omit<EventDoc, "id">;
+          return { ...data, id: d.id };
+        },
+      );
+      setAllEvents(eventRows);
 
-        const eventRows: EventDoc[] = eventsSnap.docs.map(
-          (d: FirebaseFirestoreTypes.QueryDocumentSnapshot) => {
-            const data = d.data() as Omit<EventDoc, "id">;
-            return { ...data, id: d.id };
-          }
-        );
-
-        if (mounted) setAllEvents(eventRows);
-
-        // 2. Get USER bookings 
-        const bookingsSnap = await getDocs(
-          collection(db, "users", uid, "bookings")
-        );
-
-        const bookingRows: Booking[] = bookingsSnap.docs.map(
-          (docSnap: FirebaseFirestoreTypes.QueryDocumentSnapshot) => {
-            const data = docSnap.data() as Omit<Booking, "id">;
-
-            return {
-              id: docSnap.id,
-              ...data,
-            };
-          }
-        );
-
-        if (mounted) setBookings(bookingRows);
-      } catch (e: any) {
-        Alert.alert("Error", "Failed to load your bookings.");
-      } finally {
-        if (mounted) setLoading(false);
-      }
-    };
-
-    fetchData();
-    return () => {
-      mounted = false;
-    };
+      const bookingsSnap = await getDocs(
+        collection(db, "users", uid, "bookings"),
+      );
+      const bookingRows: Booking[] = bookingsSnap.docs.map(
+        (docSnap: FirebaseFirestoreTypes.QueryDocumentSnapshot) => {
+          const data = docSnap.data() as Omit<Booking, "id">;
+          return {
+            id: docSnap.id,
+            ...data,
+          };
+        },
+      );
+      setBookings(bookingRows);
+    } catch {
+      Alert.alert("Error", "Failed to load your bookings.");
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+      hasLoadedOnce.current = true;
+    }
   }, []);
+
+  useEffect(() => {
+    void loadBookings(false);
+  }, [loadBookings]);
 
   /**
    * @summary Marks a booking as cancelled in Firestore and updates local state.
@@ -137,6 +132,8 @@ export default function BookedEventsRoute() {
     <BookedEventsUI
       events={bookedEvents as any}
       loading={loading}
+      refreshing={refreshing}
+      onRefresh={() => void loadBookings(true)}
       cancellingBookingId={cancellingBookingId}
       onCancelBooking={handleCancelBooking}
       onBack={() => router.back()}
