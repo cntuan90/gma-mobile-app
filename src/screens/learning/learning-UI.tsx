@@ -1,4 +1,5 @@
 import { AppHeader } from "@/components/AppHeader";
+import { EmptyStatePlaceholder } from "@/components/EmptyStatePlaceholder";
 import LearningCard from "@/components/LearningCard";
 import { normalizeHttpsUrl } from "@/services/learningStorageUrls";
 import { colors } from "@/theme/ThemeProvider";
@@ -174,13 +175,12 @@ export const LearningScreenUI: React.FC<Props> = ({
           </Pressable>
         </View>
 
-        {events.length === 0 && (
-          <View style={styles.emptyState}>
-            <Text style={styles.emptyStateText}>
-              No learning videos available yet.
-            </Text>
-          </View>
-        )}
+        {events.length === 0 ? (
+          <EmptyStatePlaceholder
+            icon="play-circle-outline"
+            title="No learning videos available yet."
+          />
+        ) : null}
 
         {sortedEvents.map((item) => {
           const isExpanded = expandedId === item.id;
@@ -360,9 +360,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 0,
     paddingTop: 10,
   },
-  emptyState: { paddingHorizontal: 8, paddingTop: 8 },
-  emptyStateText: { color: "#666", fontSize: 14 },
-
   expandedCard: {
     backgroundColor: "#fff",
     borderRadius: 15,

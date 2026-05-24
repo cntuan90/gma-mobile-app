@@ -1,4 +1,5 @@
 import { AppHeader } from "@/components/AppHeader";
+import { EmptyStatePlaceholder } from "@/components/EmptyStatePlaceholder";
 import { EventCard } from "@/components/EventCard";
 import { colors } from "@/theme/ThemeProvider";
 import { EventDoc } from "@/types/type";
@@ -159,14 +160,10 @@ export const DiscoveryScreenUI: React.FC<DiscoveryProps> = ({
             refreshing={loading && eventsCount > 0}
             onRefresh={onRefresh}
             ListEmptyComponent={
-              <View style={styles.center}>
-                <Ionicons
-                  name="calendar-outline"
-                  size={100}
-                  color={colors.darkGrey}
-                />
-                <Text style={styles.emptyText}>No events found.</Text>
-              </View>
+              <EmptyStatePlaceholder
+                icon="calendar-outline"
+                title="No events found."
+              />
             }
             renderItem={({ item }) => (
               <EventCard
@@ -336,12 +333,6 @@ const styles = StyleSheet.create({
 
   categoryTextActive: {
     color: colors.saveBtnTextColor,
-  },
-
-  emptyText: {
-    marginTop: 10,
-    color: colors.darkGrey,
-    fontSize: 24,
   },
 
   sortButton: {

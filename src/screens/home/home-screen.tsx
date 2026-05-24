@@ -11,6 +11,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 
 import { AppHeader } from "@/components/AppHeader";
+import { EmptyStatePlaceholder } from "@/components/EmptyStatePlaceholder";
 import { EventCard } from "@/components/EventCard";
 import { colors } from "@/theme/ThemeProvider";
 import { useAuthUser, useAppLocation } from "@/context/GlobalContext";
@@ -337,11 +338,10 @@ export default function HomeUI({ events, loading, onRefresh }: HomeUIProps) {
           ) : null
         }
         ListEmptyComponent={
-          <View style={styles.center}>
-            <Text style={styles.emptyText}>
-              No events found for your interests.
-            </Text>
-          </View>
+          <EmptyStatePlaceholder
+            icon="calendar-outline"
+            title="No events found for your interests."
+          />
         }
       />
     </SafeAreaView>
@@ -356,12 +356,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     paddingVertical: 50,
   },
-  emptyText: {
-    fontSize: 16,
-    color: colors.darkGrey,
-    textAlign: "center",
-    fontWeight: "500",
-  } as TextStyle,
   sectionTitle: {
     paddingHorizontal: 5,
     paddingBottom: 10,
