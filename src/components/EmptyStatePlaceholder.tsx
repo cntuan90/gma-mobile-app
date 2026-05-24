@@ -10,19 +10,24 @@ import {
 
 import { colors } from "@/theme/ThemeProvider";
 
+/** Props for a centered empty list state (icon + title, optional subtitle). */
 export type EmptyStatePlaceholderProps = {
+  /** Ionicons glyph name shown above the title. */
   icon: React.ComponentProps<typeof Ionicons>["name"];
+  /** Primary empty-state message. */
   title: string;
+  /** Optional secondary line under the title. */
   subtitle?: string;
+  /** Icon size in pixels; defaults to 100 to match Discovery. */
   iconSize?: number;
   style?: ViewStyle;
 };
 
 /**
  * @summary Centered empty list placeholder with icon and message (discovery-style).
- * @param icon - Ionicons glyph name shown above the title.
- * @param title - Primary empty-state message.
- * @param subtitle - Optional secondary line under the title.
+ * @param props - `EmptyStatePlaceholderProps` icon, title, and optional subtitle.
+ * @throws {never} Presentational component does not throw.
+ * @Returns {React.JSX.Element} Empty state block for FlatList `ListEmptyComponent`.
  */
 export function EmptyStatePlaceholder({
   icon,

@@ -2,34 +2,45 @@ import { SearchResultsScreen } from "@/screens/search/search-results-screen";
 import { auth, db } from "@/services/authService";
 import { EventDoc, InterestKey } from "@/types/type";
 import {
-	collection,
-	deleteDoc,
-	doc,
-	FirebaseFirestoreTypes,
-	getDocs,
-	serverTimestamp,
-	setDoc,
+  collection,
+  deleteDoc,
+  doc,
+  FirebaseFirestoreTypes,
+  getDocs,
+  serverTimestamp,
+  setDoc,
 } from "@react-native-firebase/firestore";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useEffect, useMemo, useState } from "react";
 import { Alert } from "react-native";
 import { useEvents } from "@/context/GlobalContext";
-import {getParentCategoryFromTagName, logCustomEvent, logSelectContent} from "@/components/utils";
+import {
+  getParentCategoryFromTagName,
+  logCustomEvent,
+  logSelectContent,
+} from "@/components/utils";
+import {
+  buildEventDateSearchText,
+  buildEventSearchableText,
+  eventMatchesSearchQuery,
+  normalizeSearchText,
+  parseSearchKeywords,
+  sortEventsBySearchRelevance,
+} from "@/utils/eventSearch";
 
-/** 
-search-results.tsx
-This screen retrieves the search parameters from the URL, fetches all events 
-from Firestore, and applies client-side filtering based on the search criteria. 
-
-It also manages bookmark states for each event and allows users to toggle 
-bookmarks, which updates Firestore accordingly. 
-
-The filtered results are then passed to the DiscoveryScreenUI for display.
-*/
-
+/**
+ * search-results.tsx
+ * Loads approved events from GlobalContext, applies Search tab filters client-side,
+ * and shows matches in SearchResultsScreen. Normal search ranks via `eventSearch.ts`;
+ * Gemini AI search supplies `aiIds` and keeps that order (up to 3 events, no local ranking).
+ */
 export default function SearchResultsLogic() {
   const router = useRouter();
-  const { events: allEvents, isLoading: isEventsLoading, error: eventsError } = useEvents();
+  const {
+    events: allEvents,
+    isLoading: isEventsLoading,
+    error: eventsError,
+  } = useEvents();
 
   const params = useLocalSearchParams<{
     query?: string;
@@ -39,7 +50,6 @@ export default function SearchResultsLogic() {
     aiIds?: string;
   }>();
 
-  // State variables to hold events, bookmark statuses, and loading state.
   const [bookmarkedIds, setBookmarkedIds] = useState<Record<string, boolean>>(
     {},
   );
@@ -61,6 +71,10 @@ export default function SearchResultsLogic() {
       ? (params.tags.split(",") as InterestKey[])
       : [];
 
+  /**
+   * @summary Loads bookmark ids for the signed-in user so result cards show saved state.
+   * @throws {never} Errors are surfaced with `Alert` and do not propagate.
+   */
   useEffect(() => {
     let mounted = true;
 
@@ -113,10 +127,14 @@ export default function SearchResultsLogic() {
     Alert.alert("Error", eventsError);
   }, [eventsError]);
 
-  // Applies client-side filtering to the fetched events based on the
-  // search query, location, date, and selected tags.
+  /**
+   * @summary Builds the result list: AI path uses Gemini order; normal path filters then ranks.
+   * @Returns {EventDoc[]} Events to render in the results FlatList.
+   */
   const filteredEvents = useMemo(() => {
     const aiIdsRaw = typeof params.aiIds === "string" ? params.aiIds.trim() : "";
+
+    // Gemini search (Search tab sparkles): order and set come from `aiIds` only.
     if (aiIdsRaw) {
       const orderedIds = aiIdsRaw
         .split(",")
@@ -127,66 +145,24 @@ export default function SearchResultsLogic() {
       return orderedIds.map((id) => byId.get(id)).filter(Boolean) as EventDoc[];
     }
 
-    console.log("🔍 Search params:", {
-      searchQuery,
-      locationQuery,
-      selectedDate,
-      selectedTags,
-    });
+    // Normal search (Apply / magnify): filter by query, location, date, tags; then relevance sort.
+    const queryKeywords = parseSearchKeywords(searchQuery);
 
-    return allEvents.filter((event) => {
+    const matched = allEvents.filter((event) => {
       const eventDate = event.dateTime.toDate();
-      // Creates a string representation of the event date in various formats
-      // Formats include: "March", "Mar", "2026", "March 2026", "Mar 2026", "25 March 2026"
-      const dateSearchText = [
-        eventDate.toLocaleDateString("en-AU", { month: "long" }), // March
-        eventDate.toLocaleDateString("en-AU", { month: "short" }), // Mar
-        eventDate.toLocaleDateString("en-AU", { year: "numeric" }), // 2026
-        eventDate.toLocaleDateString("en-AU", {
-          month: "long",
-          year: "numeric",
-        }), // March 2026
-        eventDate.toLocaleDateString("en-AU", {
-          month: "short",
-          year: "numeric",
-        }), // Mar 2026
-        eventDate.toLocaleDateString("en-AU", {
-          day: "numeric",
-          month: "long",
-          year: "numeric",
-        }), // 25 March 2026
-      ]
-        .join(" ")
-        .toLowerCase();
+      const dateSearchText = buildEventDateSearchText(eventDate);
+      const searchableText = buildEventSearchableText(event, dateSearchText);
 
-      const searchableText = [
-        event.title ?? "",
-        event.description ?? "",
-        event.address ?? "",
-        event.category ?? "",
-        event.type ?? "",
-        dateSearchText,
-      ]
-        .join(" ")
-        .toLowerCase();
-
-      // Splits the search query into individual keywords for more flexible matching.
-      const queryKeywords = searchQuery
-        .toLowerCase()
-        .split(/\s+/)
-        .map((word) => word.trim())
-        .filter(Boolean);
-
-      // Match if ANY keyword appears in event fields.
-      const matchesQuery =
-        queryKeywords.length === 0 ||
-        queryKeywords.some((keyword) => searchableText.includes(keyword));
+      const matchesQuery = eventMatchesSearchQuery(
+        queryKeywords,
+        searchableText,
+      );
 
       const matchesLocation =
         !locationQuery ||
-        (event.address ?? "")
-          .toLowerCase()
-          .includes(locationQuery.toLowerCase());
+        normalizeSearchText(event.address).includes(
+          normalizeSearchText(locationQuery),
+        );
 
       const matchesDate =
         !selectedDate ||
@@ -196,35 +172,51 @@ export default function SearchResultsLogic() {
         selectedTags.length === 0 ||
         selectedTags.some((tag) => {
           const parentCategory = getParentCategoryFromTagName(tag);
-          console.log(
-            `🏷️ Tag: ${tag} → parent: ${parentCategory} | event category: ${event.category}`,
-          );
           return (
-            normalizeText(parentCategory ?? "") ===
-            normalizeText(event.category)
+            normalizeSearchText(parentCategory ?? "") ===
+            normalizeSearchText(event.category)
           );
         });
 
       return matchesQuery && matchesLocation && matchesDate && matchesTags;
     });
-  }, [allEvents, params.aiIds, searchQuery, locationQuery, selectedDate, selectedTags]);
 
+    return sortEventsBySearchRelevance(matched, searchQuery);
+  }, [
+    allEvents,
+    params.aiIds,
+    searchQuery,
+    locationQuery,
+    selectedDate,
+    selectedTags,
+  ]);
+
+  /**
+   * @summary Toggles a bookmark for a result event under `users/{uid}/bookmarks/{eventId}`.
+   * @param event - Event shown in the search results list.
+   * @throws {never} Errors revert optimistic UI and show an alert.
+   */
   const handleBookmark = async (event: EventDoc) => {
     const uid = auth.currentUser?.uid;
+    const eventId = event.id;
 
     if (!uid) {
       return Alert.alert("Sign In", "Please log in to save events.");
     }
+    if (!eventId) {
+      return;
+    }
+    const bookmarkEventId: string = eventId;
 
-    const isBookmarked = !!bookmarkedIds[event.id];
-    const bookmarkRef = doc(db, "users", uid, "bookmarks", event.id);
+    const isBookmarked = !!bookmarkedIds[bookmarkEventId];
+    const bookmarkRef = doc(db, "users", uid, "bookmarks", bookmarkEventId);
 
     setBookmarkedIds((prev) => {
       const next = { ...prev };
       if (isBookmarked) {
-        delete next[event.id];
+        delete next[bookmarkEventId];
       } else {
-        next[event.id] = true;
+        next[bookmarkEventId] = true;
       }
       return next;
     });
@@ -234,7 +226,7 @@ export default function SearchResultsLogic() {
         await deleteDoc(bookmarkRef);
       } else {
         await setDoc(bookmarkRef, {
-          eventId: event.id,
+          eventId: bookmarkEventId,
           title: event.title ?? "Unknown",
           savedAt: serverTimestamp(),
         });
@@ -243,9 +235,9 @@ export default function SearchResultsLogic() {
       setBookmarkedIds((prev) => {
         const next = { ...prev };
         if (isBookmarked) {
-          next[event.id] = true;
+          next[bookmarkEventId] = true;
         } else {
-          delete next[event.id];
+          delete next[bookmarkEventId];
         }
         return next;
       });
@@ -271,7 +263,7 @@ export default function SearchResultsLogic() {
         } as any);
       }}
       onRsvp={(item: EventDoc) => {
-        void logCustomEvent(null, 'event_rsvp', {
+        void logCustomEvent(null, "event_rsvp", {
           content_type: "event",
           item_id: item.id,
           action: "rsvp_click",
@@ -287,12 +279,12 @@ export default function SearchResultsLogic() {
   );
 }
 
-// Helper function to normalise text for consistent comparisons.
-function normalizeText(value: string | undefined): string {
-  return (value ?? "").trim().toLowerCase();
-}
-
-// Helper function to check if two dates are on the same calendar day.
+/**
+ * @summary True when two dates fall on the same calendar day (ignores time of day).
+ * @param a - First date.
+ * @param b - Second date.
+ * @Returns {boolean} True when year, month, and day match.
+ */
 function isSameCalendarDate(a: Date, b: Date): boolean {
   return (
     a.getFullYear() === b.getFullYear() &&
