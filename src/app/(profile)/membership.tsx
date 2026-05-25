@@ -173,14 +173,6 @@ export default function MembershipScreen() {
           )}
         </View>
 
-        <Pressable
-          style={styles.primaryButton}
-          onPress={() => router.push("/(profile)/membership-plans")}
-        >
-          <Text style={styles.primaryButtonText}>
-            {isMember ? "Upgrade Membership" : "See premium plans"}
-          </Text>
-        </Pressable>
         {membershipStatus !== "active" && (
             <Pressable
                 style={styles.primaryButton}
@@ -200,12 +192,6 @@ export default function MembershipScreen() {
             <Text style={styles.secondaryButtonText}>Cancel Membership</Text>
           </Pressable>
         ) : null}
-        <Pressable
-          style={styles.secondaryButton}
-          onPress={() => setShowCancelModal(true)}
-        >
-          <Text style={styles.secondaryButtonText}>Manage subscription</Text>
-        </Pressable>
       </ScrollView>
 
       <Modal

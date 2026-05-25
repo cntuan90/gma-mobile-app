@@ -127,18 +127,18 @@ export const LoginScreen = ({
           <Text style={styles.googleButtonText}>Sign in with Google</Text>
         </TouchableOpacity>
 
-        <TouchableOpacity
-            onPress={onFacebookLogin}
-            style={[styles.socialButton, styles.facebookButton]}
-            disabled={loading}
-        >
-          <Image
-              source={require("../../../assets/images/facebook-icon.png")}
-              style={styles.socialIcon}
-              resizeMode="contain"
-          />
-          <Text style={styles.facebookButtonText}>Sign in with Facebook</Text>
-        </TouchableOpacity>
+        {/*<TouchableOpacity*/}
+        {/*    onPress={onFacebookLogin}*/}
+        {/*    style={[styles.socialButton, styles.facebookButton]}*/}
+        {/*    disabled={loading}*/}
+        {/*>*/}
+        {/*  <Image*/}
+        {/*      source={require("../../../assets/images/facebook-icon.png")}*/}
+        {/*      style={styles.socialIcon}*/}
+        {/*      resizeMode="contain"*/}
+        {/*  />*/}
+        {/*  <Text style={styles.facebookButtonText}>Sign in with Facebook</Text>*/}
+        {/*</TouchableOpacity>*/}
       </View>
 
       {/* Register Link */}
