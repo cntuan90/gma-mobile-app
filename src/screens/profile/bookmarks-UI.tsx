@@ -1,9 +1,9 @@
 import { AppHeader } from "@/components/AppHeader";
+import { EmptyStatePlaceholder } from "@/components/EmptyStatePlaceholder";
 import { EventCard } from "@/components/EventCard";
 import LearningCard from "@/components/LearningCard";
 import { colors } from "@/theme/ThemeProvider";
 import { EventDoc, LearningDoc } from "@/types/type";
-import { Ionicons } from "@expo/vector-icons";
 import React from "react";
 import {
   ActivityIndicator,
@@ -98,14 +98,11 @@ export const BookmarksUI = ({
           }
           ListEmptyComponent={
             isEmpty ? (
-              <View style={styles.emptyWrap}>
-                <Ionicons
-                  name="bookmark-outline"
-                  size={60}
-                  color={colors.darkGrey}
-                />
-                <Text style={styles.emptyText}>No bookmarks yet!</Text>
-              </View>
+              <EmptyStatePlaceholder
+                icon="bookmark-outline"
+                title="No bookmarks yet"
+                subtitle="Save events and learning from Discovery or Learning to see them here."
+              />
             ) : null
           }
           renderSectionHeader={({ section: { title } }) => (
@@ -152,17 +149,10 @@ const styles = StyleSheet.create({
   listPaddingEmpty: {
     flexGrow: 1,
   },
-  emptyWrap: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    marginTop: 100,
-  },
   sectionTitle: {
     fontSize: 18,
     fontWeight: "700",
     marginBottom: 12,
     color: colors.primary,
   },
-  emptyText: { marginTop: 10, color: colors.darkGrey, fontSize: 16 },
 });

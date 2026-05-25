@@ -1,3 +1,5 @@
+import { PronounPicker } from "@/components/PronounPicker";
+import type { PronounValue } from "@/constants/pronouns";
 import { RegisterData } from "@/services/authService";
 import { colors } from "@/theme/ThemeProvider";
 import { Ionicons } from "@expo/vector-icons";
@@ -70,7 +72,7 @@ interface RegisterUIProps {
 }
 
 /**
- * @summary Renders the registration form with fields for name, date of birth, gender, email, password, and terms agreement.
+ * @summary Renders the registration form with fields for name, date of birth, pronouns, email, password, and terms agreement.
  * @param onRegisterPress - Callback invoked with the collected email, password, and profile data when the register button is pressed.
  * @param onLoginPress - Callback to navigate back to the login screen.
  * @param loading - When true, disables submission and shows an activity indicator.
@@ -89,7 +91,7 @@ export function RegisterScreen({
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [confirmPasswordTouched, setConfirmPasswordTouched] = useState(false);
-  const [gender, setGender] = useState<"Male" | "Female" | "Other" | "">("");
+  const [pronouns, setPronouns] = useState<PronounValue | "">("");
   const [agreed, setAgreed] = useState(false);
   const [emailTouched, setEmailTouched] = useState(false);
 
@@ -119,7 +121,14 @@ const validatePassword = (password: string) => {
    * @Returns {void} Submits form when valid.
    */
   const handleSubmit = () => {
-    if (!firstName || !lastName || !email || !password || !confirmPassword || !gender) {
+    if (
+      !firstName ||
+      !lastName ||
+      !email ||
+      !password ||
+      !confirmPassword ||
+      !pronouns
+    ) {
       Alert.alert("Error", "Please fill in all fields.");
       return;
     }
@@ -157,7 +166,7 @@ const validatePassword = (password: string) => {
     onRegisterPress(email.trim().toLowerCase(), password, {
       firstName,
       lastName,
-      gender: gender.toLowerCase() as "male" | "female" | "other",
+      pronouns,
       dateOfBirth: dateOfBirth,
     });
   };
@@ -251,27 +260,7 @@ const validatePassword = (password: string) => {
             <Text style={styles.errorText}>{dateOfBirthError}</Text>
           ) : null}
 
-          <View style={styles.genderRow}>
-            {["Male", "Female", "Other"].map((g) => (
-              <TouchableOpacity
-                key={g}
-                style={[
-                  styles.genderButton,
-                  gender === g && styles.genderButtonSelected,
-                ]}
-                onPress={() => setGender(g as any)}
-              >
-                <Text
-                  style={[
-                    styles.genderText,
-                    gender === g && styles.genderTextSelected,
-                  ]}
-                >
-                  {g}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </View>
+          <PronounPicker value={pronouns} onChange={setPronouns} />
 
           <TextInput
             style={styles.input}
@@ -474,40 +463,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     textAlign: "center",
     fontWeight: "500",
-  },
-
-  genderRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginBottom: 12,
-    gap: 8,
-    width: "100%",
-  },
-
-  genderButton: {
-    flex: 1,
-    borderWidth: 1,
-    borderColor: colors.lightGrey,
-    borderRadius: 8,
-    elevation: 2,
-    paddingVertical: 10,
-    alignItems: "center",
-    backgroundColor: colors.textOnPrimary,
-  },
-
-  genderButtonSelected: {
-    borderColor: colors.primary,
-    backgroundColor: "#fdf0f5",
-  },
-
-  genderText: {
-    color: colors.darkGrey,
-    fontSize: 12,
-  },
-
-  genderTextSelected: {
-    color: colors.primary,
-    fontWeight: "600",
   },
 
   passwordHint: {

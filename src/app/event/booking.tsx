@@ -1,9 +1,16 @@
 import { formatDateTime } from "@/components/utils";
 import { useUser } from "@/hooks/useUser.ts";
 import { BookingScreenUI, DIETARY_PRESET_LABELS } from "@/screens/event/booking-UI";
+import { notifyBookingConfirmed } from "@/services/bookingNotifications";
 import { auth, db } from "@/services/authService";
 import { colors } from "@/theme/ThemeProvider";
 import { EventDoc } from "@/types/type.ts";
+import { bookingEventSnapshot } from "@/utils/bookingEventSnapshot";
+import {
+  canBookEvent,
+  enrichEventDoc,
+  isMembersOnlyAccess,
+} from "@/utils/eventAccess";
 import { addDoc, collection, doc, getDoc, serverTimestamp } from "@react-native-firebase/firestore";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
@@ -58,18 +65,12 @@ export default function BookingRoute() {
           const data = snap.data() as EventDoc;
 
           // Derives the access type from ticket prices rather than trusting a stored type.
-          const memberPrice = data?.ticketPrices?.member ?? 0;
-          const nonMemberPrice = data?.ticketPrices?.nonMember ?? 0;
-          const derivedType =
-            memberPrice === 0 && nonMemberPrice === 0 ? "free" : "paid";
-
-          // Merges the document ID with the data with setEvent funtion and stores it in the event var.
-          // Stores the merged document ID and event data.
-          setEvent({
-            id: snap.id,
-            ...data,
-            type: derivedType,
-          });
+          setEvent(
+            enrichEventDoc({
+              id: snap.id,
+              ...(data as Omit<EventDoc, "id">),
+            } as EventDoc),
+          );
         } else {
           Alert.alert("Error", "Event not found.");
         }
@@ -90,8 +91,7 @@ export default function BookingRoute() {
 
   // Determines whether the event is free.
   const isFreeEvent = memberPrice === 0 && nonMemberPrice === 0;
-  const membersOnly =
-    !isFreeEvent || event?.ticketAccess === "members_only";
+  const membersOnly = isMembersOnlyAccess(event?.ticketAccess);
 
   // Check user membership
   const checkedPrice = userDoc?.membershipStatus == "active" ? memberPrice : nonMemberPrice;
@@ -113,6 +113,14 @@ export default function BookingRoute() {
     if (!user) return Alert.alert("Error", "You must be logged in.");
     if (!event?.id) return Alert.alert("Error", "Event booking is not available.");
 
+    if (!canBookEvent(event, userDoc?.membershipStatus)) {
+      Alert.alert(
+        "Subscribers Only",
+        "This event is available to subscribed members only.",
+      );
+      return;
+    }
+
     const otherTrim = dietaryOtherNote.trim();
 
     // ✅ 2+ tickets: collect attendee details before proceeding
@@ -128,6 +136,7 @@ export default function BookingRoute() {
           time: event.dateTime ? formatDateTime(event.dateTime) : "Time TBD",
           location: event.address || "Location TBD",
           image: event.image || "",
+          imageThumbUrl: event.imageThumbUrl || "",
           price: totalPrice.toFixed(2),
           maxTicketsPerUser: String(event.maxTicketsPerUser),
           dietaryTags: JSON.stringify(dietaryTags),
@@ -153,6 +162,7 @@ export default function BookingRoute() {
         ticketCount: String(tickets),
         maxTicketsPerUser: Number(event.maxTicketsPerUser),
         image: event.image || "",
+        imageThumbUrl: event.imageThumbUrl || "",
         eventId: event.id,
         benefits: "",
         dietaryTags: JSON.stringify(dietaryTags),
@@ -184,13 +194,14 @@ export default function BookingRoute() {
       status: "confirmed",
       createdAt: serverTimestamp(),
       ...(Object.keys(dietaryFields).length ? dietaryFields : {}),
-      event: {
-        title: event.title,
-        image: event.image,
-        dateTime: event.dateTime,
-        address: event.address,
-      },
+      event: bookingEventSnapshot(event),
     });
+
+    try {
+      await notifyBookingConfirmed(user.uid, event.id, event.title);
+    } catch (notifErr) {
+      console.warn("[booking] booking_confirmed notify failed:", notifErr);
+    }
 
     router.replace({
       pathname: "/event/confirmation",

@@ -15,6 +15,10 @@ import {
 
 import { db } from "@/services/authService";
 import type { EventDoc } from "@/types/type";
+import {
+    enrichEventDoc,
+    filterUpcomingEvents,
+} from "@/utils/eventAccess";
 import {EventsSlice} from "@/context/GlobalContext.tsx";
 
 /**
@@ -43,11 +47,13 @@ export function useEventsInternal(): EventsSlice {
             where("eventApprovalStatus", "==", "approved"),
         );
         const snap: FirebaseFirestoreTypes.QuerySnapshot = await getDocs(q);
-        const rows = snap.docs.map(
-            (d: FirebaseFirestoreTypes.QueryDocumentSnapshot) => ({
-                ...(d.data() as Omit<EventDoc, "id">),
-                id: d.id,
-            }),
+        const rows = filterUpcomingEvents(
+            snap.docs.map((d: FirebaseFirestoreTypes.QueryDocumentSnapshot) =>
+                enrichEventDoc({
+                    ...(d.data() as Omit<EventDoc, "id">),
+                    id: d.id,
+                } as EventDoc),
+            ),
         );
         setEvents(rows);
         setLastFetchedAt(Date.now());

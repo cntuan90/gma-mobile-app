@@ -1,6 +1,7 @@
 import { AppHeader } from "@/components/AppHeader";
 import { formatDateTime } from "@/components/utils";
 import { colors } from "@/theme/ThemeProvider";
+import { getEventAccessLabel } from "@/utils/eventAccess";
 import { Ionicons } from "@expo/vector-icons";
 import React from "react";
 import {
@@ -24,6 +25,7 @@ interface Props {
   onBook: () => void;
   isBooked: boolean;
   ticketQrValue?: string | null;
+  membershipStatus?: string | null;
 }
 
 /**
@@ -47,6 +49,7 @@ export default function EventDetailUI({
   onBook,
   isBooked,
   ticketQrValue,
+  membershipStatus,
 }: Props) {
   // If the loading var is true, show the spinner instruction instead of the screen.
   if (loading || !event) {
@@ -57,25 +60,17 @@ export default function EventDetailUI({
     );
   }
 
-  // Converts the event type to a user-friendly text for display.
-  /**
-   * @summary Maps event type to a user-facing access label.
-   * @throws {never} Pure label helper does not throw.
-   * @Returns {string} Access text shown in UI.
-   */
-  const getAccessText = () => {
-    if (event.type === "free") {
-      return "Free Event";
-    }
-
-    return "Subscribers Only";
-  };
+  const accessLabel = getEventAccessLabel(event, membershipStatus);
 
   return (
     <SafeAreaView style={styles.safe} edges={["top"]}>
       <AppHeader title="Event Details" showBack onPressBack={onBack} />
 
-      <ScrollView contentContainerStyle={{ paddingBottom: 100 }}>
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator
+      >
         <Image
           source={{ uri: event.image || "https://via.placeholder.com/400" }}
           style={styles.image}
@@ -109,7 +104,7 @@ export default function EventDetailUI({
                     size={20}
                     color={colors.saveBtnTextColor}
                 />
-                <Text style={styles.accessText}>{getAccessText()}</Text>
+                <Text style={styles.accessText}>{accessLabel}</Text>
               </View>
           )}
 
@@ -146,6 +141,8 @@ export default function EventDetailUI({
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.textOnPrimary },
+  scroll: { flex: 1 },
+  scrollContent: { paddingBottom: 140 },
   center: {
     flex: 1,
     justifyContent: "center",

@@ -4,6 +4,7 @@
  * current data from Firestore, pre-fills the edit form, and saves any updated
  * profile data (including email and password) back to the database.
  */
+import { resolvePronounValue } from "@/constants/pronouns";
 import {
   EditProfileScreen,
   ProfileFormData,
@@ -67,7 +68,9 @@ export default function EditProfileRoute() {
           setInitialData({
             firstName: rawData?.firstName || "",
             lastName: rawData?.lastName || "",
-            gender: rawData?.gender || "",
+            pronouns: resolvePronounValue(
+              typeof rawData?.pronouns === "string" ? rawData.pronouns : null,
+            ),
             password: "",
             email: rawData?.email || user.email || "",
           });
@@ -79,7 +82,7 @@ export default function EditProfileRoute() {
           setInitialData({
             firstName: "",
             lastName: "",
-            gender: "",
+            pronouns: "",
             password: "",
             email: user.email || "",
           });
@@ -126,6 +129,7 @@ export default function EditProfileRoute() {
       const updatePayload: Record<string, unknown> = {
         firstName: data.firstName.trim(),
         lastName: data.lastName.trim(),
+        pronouns: data.pronouns,
         email: data.email?.toLowerCase() || user.email || "",
         updatedAt: Timestamp.now(),
       };

@@ -1,4 +1,6 @@
 import { AppHeader } from "@/components/AppHeader";
+import { PronounPicker } from "@/components/PronounPicker";
+import type { PronounValue } from "@/constants/pronouns";
 import { isLocalProfileImageUri } from "@/services/profileImageStorage";
 import { colors } from "@/theme/ThemeProvider";
 import * as ImagePicker from "expo-image-picker";
@@ -22,7 +24,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 export interface ProfileFormData {
   firstName: string;
   lastName: string;
-  gender: string;
+  pronouns: PronounValue | "";
   password: string;
   email?: string;
 }
@@ -54,7 +56,9 @@ export function EditProfileScreen({
   // Stores the user's input values for each field in the form.
   const [firstName, setFirstName] = useState(initialData?.firstName || "");
   const [lastName, setLastName] = useState(initialData?.lastName || "");
-  const [gender, setGender] = useState(initialData?.gender || "");
+  const [pronouns, setPronouns] = useState<PronounValue | "">(
+    initialData?.pronouns || "",
+  );
   const [password, setPassword] = useState(initialData?.password || "");
   const [email, setEmail] = useState(initialData?.email || "");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -92,7 +96,7 @@ export function EditProfileScreen({
     if (
       !firstName.trim() ||
       !lastName.trim() ||
-      !gender.trim() ||
+      !pronouns ||
       !email?.trim()
     ) {
       Alert.alert("Error", "Please fill in all required fields.");
@@ -119,7 +123,7 @@ export function EditProfileScreen({
         {
           firstName: firstName.trim(),
           lastName: lastName.trim(),
-          gender: gender.trim(),
+          pronouns,
           password,
           email: email.trim(),
         },
@@ -189,28 +193,11 @@ export function EditProfileScreen({
               placeholderTextColor={colors.darkGrey}
             />
 
-            <Text style={styles.label}>Gender</Text>
-            <View style={styles.genderRow}>
-              {["Male", "Female", "Other"].map((g) => (
-                <TouchableOpacity
-                  key={g}
-                  style={[
-                    styles.genderButton,
-                    gender === g && styles.genderButtonSelected,
-                  ]}
-                  onPress={() => setGender(g)}
-                >
-                  <Text
-                    style={[
-                      styles.genderText,
-                      gender === g && styles.genderTextSelected,
-                    ]}
-                  >
-                    {g}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
+            <PronounPicker
+              value={pronouns}
+              onChange={setPronouns}
+              labelColor={colors.saveBtnTextColor}
+            />
 
             <Text style={styles.label}>Email</Text>
             <TextInput
@@ -343,38 +330,6 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
 
-  genderRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginBottom: 12,
-    gap: 8,
-  },
-
-  genderButton: {
-    flex: 1,
-    borderWidth: 1,
-    borderColor: colors.textOnPrimary,
-    borderRadius: 8,
-    elevation: 2,
-    paddingVertical: 10,
-    alignItems: "center",
-    backgroundColor: colors.textOnPrimary,
-  },
-
-  genderButtonSelected: {
-    borderColor: colors.primary,
-    backgroundColor: "#fdf0f5",
-  },
-
-  genderText: {
-    color: colors.saveBtnTextColor,
-    fontSize: 14,
-  },
-
-  genderTextSelected: {
-    color: colors.primary,
-    fontWeight: "600",
-  },
   btnSave: {
     backgroundColor: colors.primary,
     padding: 15,

@@ -2,6 +2,10 @@ import {
   AttendeeDetailsUI,
   AttendeeFormState,
 } from "@/screens/event/attendee-details-UI";
+import { notifyBookingConfirmed } from "@/services/bookingNotifications";
+import { bookingEventSnapshot } from "@/utils/bookingEventSnapshot";
+import { enrichEventDoc } from "@/utils/eventAccess";
+import type { EventDoc } from "@/types/type";
 import { auth, db } from "@/services/authService";
 import { AttendeeDetail } from "@/types/ticket";
 import {
@@ -93,6 +97,7 @@ export default function AttendeeDetailsRoute() {
   const time = String(params.time ?? "");
   const location = String(params.location ?? "");
   const image = String(params.image ?? "");
+  const imageThumbUrl = String(params.imageThumbUrl ?? "");
   const price = String(params.price ?? "0");
   const maxTicketsPerUser = String(params.maxTicketsPerUser ?? "10");
   // Booker-level dietary (collected on the booking screen)
@@ -278,6 +283,7 @@ export default function AttendeeDetailsRoute() {
             ticketCount: String(ticketCount),
             maxTicketsPerUser,
             image,
+            imageThumbUrl,
             eventId,
             benefits: "",
             dietaryTags: JSON.stringify(bookingDietaryTags),
@@ -292,7 +298,16 @@ export default function AttendeeDetailsRoute() {
       // 4b. Free event → create booking document directly
       // Re-fetch event to get the Firestore Timestamp for event.dateTime
       const eventSnap = await getDoc(doc(db, "events", eventId));
-      const eventData = eventSnap.exists() ? eventSnap.data() : null;
+      if (!eventSnap.exists()) {
+        Alert.alert("Error", "This event is no longer available.");
+        return;
+      }
+      const embeddedEvent = bookingEventSnapshot(
+        enrichEventDoc({
+          ...(eventSnap.data() as Omit<EventDoc, "id">),
+          id: eventSnap.id,
+        }),
+      );
 
       // Build booker dietary fields
       const summaryParts: string[] = [...bookingDietaryTags];
@@ -321,13 +336,14 @@ export default function AttendeeDetailsRoute() {
         createdAt: serverTimestamp(),
         attendees: validatedAttendees,
         ...(Object.keys(dietaryFields).length ? dietaryFields : {}),
-        event: {
-          title,
-          image,
-          dateTime: eventData?.dateTime ?? null,
-          address: location,
-        },
+        event: embeddedEvent,
       });
+
+      try {
+        await notifyBookingConfirmed(user.uid, eventId, title);
+      } catch (notifErr) {
+        console.warn("[booking] booking_confirmed notify failed:", notifErr);
+      }
 
       router.replace({
         pathname: "/event/confirmation",

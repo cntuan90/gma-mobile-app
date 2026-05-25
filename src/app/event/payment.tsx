@@ -4,13 +4,23 @@ import {
   STRIPE_PUBLISHABLE_KEY,
 } from "@/config/stripe";
 import { PaymentScreenUI } from "@/screens/event/payment-UI";
+import { notifyBookingConfirmed } from "@/services/bookingNotifications";
 import { auth, db } from "@/services/authService";
+import { bookingEventSnapshot } from "@/utils/bookingEventSnapshot";
+import { enrichEventDoc } from "@/utils/eventAccess";
+import type { EventDoc } from "@/types/type";
 import {
   priceStringToMinorUnits,
   requestPaymentIntentClientSecret,
 } from "@/services/stripePaymentIntent";
 import { FirebaseAuthTypes } from "@react-native-firebase/auth";
-import { addDoc, collection, serverTimestamp } from "@react-native-firebase/firestore";
+import {
+  addDoc,
+  collection,
+  doc,
+  getDoc,
+  serverTimestamp,
+} from "@react-native-firebase/firestore";
 import { usePaymentSheet } from "@stripe/stripe-react-native";
 import * as Linking from "expo-linking";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -86,6 +96,21 @@ export default function PaymentScreen() {
           attendees = [];
         }
         
+        const eventSnap = await getDoc(doc(db, "events", paymentData.eventId));
+        const embeddedEvent = eventSnap.exists()
+          ? bookingEventSnapshot(
+              enrichEventDoc({
+                ...(eventSnap.data() as Omit<EventDoc, "id">),
+                id: eventSnap.id,
+              }),
+            )
+          : {
+              title: paymentData.title,
+              image: paymentData.image,
+              address: paymentData.location,
+              dateTime: undefined as unknown as EventDoc["dateTime"],
+            };
+
         const docRef = await addDoc(userBookingsRef, {
           eventId: paymentData.eventId,
           eventTitle: paymentData.title,
@@ -97,14 +122,19 @@ export default function PaymentScreen() {
           createdAt: serverTimestamp(),
           ...(Object.keys(dietaryFields).length ? dietaryFields : {}),
           ...(attendees.length ? { attendees } : {}),
-          event: {
-            title: paymentData.title,
-            image: paymentData.image,
-            dateTime: paymentData.time,
-            address: paymentData.location,
-          },
+          event: embeddedEvent,
         });
         bookingId = docRef.id;
+
+        try {
+          await notifyBookingConfirmed(
+            user.uid,
+            paymentData.eventId,
+            paymentData.title,
+          );
+        } catch (notifErr) {
+          console.warn("[booking] booking_confirmed notify failed:", notifErr);
+        }
       }
 
       router.replace({

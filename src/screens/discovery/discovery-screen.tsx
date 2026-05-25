@@ -197,7 +197,7 @@ export const DiscoveryScreenUI: React.FC<DiscoveryProps> = ({
               { key: "default", label: "Default" },
               { key: "time_asc", label: "Soonest time" },
               { key: "time_desc", label: "Latest time" },
-              { key: "free_only", label: "Free events only" },
+              { key: "free_only", label: "Accessible for everyone" },
               { key: "subscriber_only", label: "Subscriber events only" },
               { key: "location_nearest", label: "Nearest location" },
               { key: "location_furthest", label: "Furthest location" },

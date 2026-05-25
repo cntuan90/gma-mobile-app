@@ -32,6 +32,7 @@ import {
   Timestamp,
   updateDoc,
 } from "@react-native-firebase/firestore";
+import type { PronounValue } from "@/constants/pronouns";
 import { useEffect } from "react";
 
 export const auth = getAuth(); // Stores Auth instance in the auth var to initialize.
@@ -67,7 +68,7 @@ const VERIFICATION_ACTION_CODE_SETTINGS = {
 export interface RegisterData {
   firstName: string;
   lastName: string;
-  gender: "male" | "female" | "other";
+  pronouns: PronounValue;
   dateOfBirth: Date;
 }
 
@@ -94,7 +95,7 @@ export async function loginUser(email: string, pass: string) {
  * @summary Creates a Firebase Auth account and Firestore user profile, then sends an email verification link.
  * @param email - The user's email address.
  * @param password - The user's chosen password.
- * @param profile - The user's registration profile data (name, gender, date of birth).
+ * @param profile - The user's registration profile data (name, pronouns, date of birth).
  * @throws {Error} Throws when auth creation, Firestore write, or rollback fails.
  * @Returns {Promise<void>} Resolves when registration and profile creation complete.
  */
@@ -114,7 +115,7 @@ export async function registerUser(
       email: email.toLowerCase(),
       firstName: profile.firstName.trim(),
       lastName: profile.lastName.trim(),
-      gender: profile.gender,
+      pronouns: profile.pronouns,
       dateOfBirth: Timestamp.fromDate(profile.dateOfBirth),
       role: "general",
       selectedTags: [],

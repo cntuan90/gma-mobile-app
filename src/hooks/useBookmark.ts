@@ -1,4 +1,5 @@
 import { BookmarksSlice } from "@/context/GlobalContext.tsx";
+import { bookmarkContentType } from "@/services/bookmarkContent";
 import { auth, db } from "@/services/authService";
 import type { EventDoc, LearningDoc } from "@/types/type";
 import {
@@ -79,6 +80,7 @@ export function useBookmarksInternal(): BookmarksSlice {
         else
           await setDoc(bookmarkRef, {
             eventId: item.id,
+            contentType: bookmarkContentType(item),
             title: item.title ?? "Unknown",
             savedAt: serverTimestamp(),
           });

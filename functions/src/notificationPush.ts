@@ -1,6 +1,7 @@
 import {getFirestore, Timestamp} from "firebase-admin/firestore";
 import {getMessaging} from "firebase-admin/messaging";
 import * as logger from "firebase-functions/logger";
+import {ANDROID_PUSH_CHANNEL_ID} from "./androidPushChannel.js";
 
 /** Kinds delivered to member (general) app users. */
 const MEMBER_KINDS = new Set([
@@ -11,14 +12,12 @@ const MEMBER_KINDS = new Set([
   "subscription_cancelled",
   "event_reminder_2days",
   "event_reminder_1day",
-  "event_recommended",
   "event_date_changed",
   "event_details_changed",
 ]);
 
 type MemberSettings = {
   pushNotification: boolean;
-  specialOffers: boolean;
   productUpdate: boolean;
   paymentReminder: boolean;
   upcomingEventReminders: boolean;
@@ -36,7 +35,6 @@ type NotificationQueueDoc = {
 
 const DEFAULT_MEMBER_SETTINGS: MemberSettings = {
   pushNotification: true,
-  specialOffers: true,
   productUpdate: true,
   paymentReminder: true,
   upcomingEventReminders: true,
@@ -59,7 +57,7 @@ function memberKindAllowed(
   case "event_booking_confirmed":
     return settings.pushNotification;
   case "event_recommended":
-    return settings.specialOffers;
+    return false;
   case "event_reminder_2days":
   case "event_reminder_1day":
     return settings.upcomingEventReminders;
@@ -94,7 +92,6 @@ function readMemberSettings(raw: unknown): MemberSettings {
 
   return {
     pushNotification: bool("pushNotification", d.pushNotification),
-    specialOffers: bool("specialOffers", d.specialOffers),
     productUpdate: bool("productUpdate", d.productUpdate),
     paymentReminder: bool("paymentReminder", d.paymentReminder),
     upcomingEventReminders: bool(
@@ -114,8 +111,6 @@ function settingKeyForKind(kind: string): string | null {
   switch (kind) {
   case "event_booking_confirmed":
     return "pushNotification";
-  case "event_recommended":
-    return "specialOffers";
   case "event_reminder_2days":
   case "event_reminder_1day":
     return "upcomingEventReminders";
@@ -245,9 +240,31 @@ export async function deliverNotificationQueueEntry(
     try {
       const response = await messaging.sendEachForMulticast({
         tokens,
-        notification: {title, body},
+        notification: {
+          title,
+          body,
+        },
         data: dataPayload,
-        android: {priority: "high"},
+        android: {
+          priority: "high",
+          notification: {
+            channelId: ANDROID_PUSH_CHANNEL_ID,
+            priority: "high",
+            defaultSound: true,
+            defaultVibrateTimings: true,
+            visibility: "public",
+          },
+        },
+        apns: {
+          headers: {
+            "apns-priority": "10",
+          },
+          payload: {
+            aps: {
+              sound: "default",
+            },
+          },
+        },
       });
 
       sentCount += response.successCount;

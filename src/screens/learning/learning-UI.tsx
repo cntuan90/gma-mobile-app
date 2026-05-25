@@ -18,22 +18,11 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import {
+  formatLearningDuration,
+  parseLearningDurationSeconds,
+} from "@/utils/learningDuration";
 import VideoPlayer from "./video-player";
-
-// Helper to parse "MM:SS" or "H:MM:SS" duration string to total seconds
-/**
- * @summary Converts a duration string into total seconds for sort comparisons.
- * @param duration - Duration in MM:SS or H:MM:SS format.
- * @throws Returns 0 when format is invalid or unparsable.
- * @Returns Total duration in seconds.
- */
-function parseDurationToSeconds(duration: string): number {
-  // Holds parsed numeric duration segments split by ":".
-  const parts = duration.split(":").map(Number);
-  if (parts.length === 2) return parts[0] * 60 + parts[1];
-  if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
-  return 0;
-}
 
 interface Props {
   events: LearningDoc[];
@@ -90,14 +79,14 @@ export const LearningScreenUI: React.FC<Props> = ({
     if (sortOption === "duration_asc") {
       filtered.sort(
         (a, b) =>
-          parseDurationToSeconds(a.duration) -
-          parseDurationToSeconds(b.duration),
+          (parseLearningDurationSeconds(a.duration) ?? 0) -
+          (parseLearningDurationSeconds(b.duration) ?? 0),
       );
     } else if (sortOption === "duration_desc") {
       filtered.sort(
         (a, b) =>
-          parseDurationToSeconds(b.duration) -
-          parseDurationToSeconds(a.duration),
+          (parseLearningDurationSeconds(b.duration) ?? 0) -
+          (parseLearningDurationSeconds(a.duration) ?? 0),
       );
     } else if (sortOption === "title_asc") {
       filtered.sort((a, b) => a.title.localeCompare(b.title));
@@ -115,7 +104,7 @@ export const LearningScreenUI: React.FC<Props> = ({
     { key: "duration_desc", label: "Longest Contents first" },
     { key: "title_asc", label: "Title A-Z" },
     { key: "title_desc", label: "Title Z-A" },
-    { key: "free_only", label: "Free only" },
+    { key: "free_only", label: "Accessible for everyone" },
     { key: "subscriber_only", label: "Subscribers only" },
   ];
 
@@ -219,7 +208,9 @@ export const LearningScreenUI: React.FC<Props> = ({
                 <Text style={styles.title}>{item.title}</Text>
 
                 <View style={styles.metaRow}>
-                  <Text style={styles.duration}>{item.duration}</Text>
+                  <Text style={styles.duration}>
+                    {formatLearningDuration(item.duration)}
+                  </Text>
 
                   <View style={styles.ctaButton}>
                     {isSubscriberOnly && (

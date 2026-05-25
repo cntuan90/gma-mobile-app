@@ -9,7 +9,13 @@ import React, { useMemo, useState } from "react";
 import { Alert } from "react-native";
 
 import { calculateHaversineDistance, logCustomEvent, logSelectContent } from "@/components/utils";
-import { useAppLocation, useBookmarks, useEvents } from "@/context/GlobalContext";
+import {
+  useAppLocation,
+  useAuthUser,
+  useBookmarks,
+  useEvents,
+} from "@/context/GlobalContext";
+import { canBookEvent } from "@/utils/eventAccess";
 import { DiscoveryScreenUI } from "@/screens/discovery/discovery-screen";
 import { EventDoc } from "@/types/type";
 
@@ -57,6 +63,7 @@ export default function DiscoveryScreen() {
   const [accessFilter, setAccessFilter] = useState("all");
   const [isApplyingLocationSort, setIsApplyingLocationSort] = useState(false);
 
+  const { userDoc } = useAuthUser();
   const { events, isLoading: isEventsLoading, refresh } = useEvents();
   const { bookmarkedIds, isLoading: isBookmarksLoading, toggleBookmark } = useBookmarks();
   const { coords, isLocationOn, isLocationLoading, refreshLocation } = useAppLocation();
@@ -117,7 +124,8 @@ export default function DiscoveryScreen() {
       const matchesAccess =
         accessFilter === "all" ||
         (accessFilter === "free" && event.type?.toLowerCase() === "free") ||
-        (accessFilter === "subscriber" && event.type?.toLowerCase() !== "free");
+        (accessFilter === "subscriber" &&
+          (event.ticketAccess ?? "").toLowerCase().includes("members"));
 
 
       return matchesCategory && matchesAccess;
@@ -253,6 +261,13 @@ export default function DiscoveryScreen() {
             router.push({ pathname: "/event/event-details", params: { id: item.id } } as any);
           }}
           onRsvp={(item: EventDoc) => {
+            if (!canBookEvent(item, userDoc?.membershipStatus)) {
+              Alert.alert(
+                "Subscribers Only",
+                "This event is available to subscribed members only.",
+              );
+              return;
+            }
             void logCustomEvent(null, 'event_rsvp', {
               content_type: "event",
               item_id: item.id,

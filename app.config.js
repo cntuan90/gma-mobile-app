@@ -3,6 +3,13 @@ import "dotenv/config";
 export default ({ config }) => {
   return {
     ...config,
+    android: {
+      ...config.android,
+      notification: {
+        icon: "./assets/images/gma-in-app-white-logo.png",
+        color: "#5E0A3D",
+      },
+    },
     plugins: [
       [
         "react-native-fbsdk-next",
@@ -15,6 +22,15 @@ export default ({ config }) => {
       ],
       "@react-native-firebase/app",
       "@react-native-firebase/messaging",
+      [
+        "expo-notifications",
+        {
+          icon: "./assets/images/gma-in-app-white-logo.png",
+          color: "#5E0A3D",
+          defaultChannel: "gma-default",
+        },
+      ],
+      "./plugins/withFirebaseNotificationManifest.js",
       "expo-build-properties",
       "expo-video",
       "expo-web-browser",

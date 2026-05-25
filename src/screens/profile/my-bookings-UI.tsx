@@ -1,8 +1,8 @@
 import { AppHeader } from "@/components/AppHeader";
+import { EmptyStatePlaceholder } from "@/components/EmptyStatePlaceholder";
 import { EventCard } from "@/components/EventCard";
 import { colors } from "@/theme/ThemeProvider";
 import { Booking } from "@/types/type";
-import { Ionicons } from "@expo/vector-icons";
 import React from "react";
 import {
   ActivityIndicator,
@@ -96,6 +96,7 @@ export const BookedEventsUI = ({
           id: item.eventId,
           title: item.event.title,
           image: item.event.image,
+          imageThumbUrl: item.event.imageThumbUrl,
           dateTime: item.event.dateTime,
           address: item.event.address,
           category: "all",
@@ -138,7 +139,10 @@ export const BookedEventsUI = ({
                   <Pressable
                       accessibilityRole="button"
                       accessibilityLabel="Cancel booking"
-                      onPress={() => confirmCancel(item)}
+                      onPress={(e) => {
+                        e.stopPropagation?.();
+                        confirmCancel(item);
+                      }}
                       disabled={isCancelling}
                       style={({ pressed }) => [
                         styles.cancelBtnSide,
@@ -190,14 +194,11 @@ export const BookedEventsUI = ({
             ) : undefined
           }
           ListEmptyComponent={
-            <View style={styles.emptyWrap}>
-              <Ionicons
-                name="book-outline"
-                size={60}
-                color={colors.textOnPrimary}
-              />
-              <Text style={styles.emptyText}>No booked events yet!</Text>
-            </View>
+            <EmptyStatePlaceholder
+              icon="calendar-outline"
+              title="No booked events yet"
+              subtitle="When you RSVP to an event, it will show up here."
+            />
           }
         />
       )}
@@ -243,19 +244,12 @@ const styles = StyleSheet.create({
   listPaddingEmpty: {
     flexGrow: 1,
   },
-  emptyWrap: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    marginTop: 100,
-  },
   rsvpBtn: {
     backgroundColor: colors.saveBtnColor,
     padding: 10,
     borderRadius: 8,
   },
   rsvpText: { fontWeight: "bold", fontSize: 12 },
-  emptyText: { marginTop: 10, color: colors.darkGrey, fontSize: 16 },
   cancelBtn: {
     marginTop: 10,
     marginBottom: 8,

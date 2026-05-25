@@ -1,6 +1,6 @@
 import { AppHeader } from "@/components/AppHeader";
 import { auth, db, doc, serverTimestamp, updateDoc } from "@/services/authService";
-import { queueNotification } from "@/services/queueNotification";
+import { notifySubscriptionConfirmedOnce } from "@/services/subscriptionNotifications";
 import { colors } from "@/theme/ThemeProvider";
 import { useRouter } from "expo-router";
 import React, { useEffect, useMemo, useState } from "react";
@@ -38,15 +38,6 @@ const MEMBERSHIP_SUBSCRIPTION_SKUS = [
   process.env.EXPO_PUBLIC_PLAY_SUBSCRIPTION_PREPAID_SKU,
 ].filter((value): value is string => !!value?.trim());
 
-async function notifySubscriptionConfirmed(uid: string): Promise<void> {
-  await queueNotification({
-    kind: "subscription_confirmed",
-    title: "Welcome to GMA Premium",
-    body: "Your Google Play membership is active. Enjoy premium benefits.",
-    targetUserIds: [uid],
-  });
-}
-
 export default function MembershipPlansScreen() {
   const router = useRouter();
   const [selectedPlan, setSelectedPlan] = useState<"free" | "premium">("premium");
@@ -75,7 +66,7 @@ export default function MembershipPlansScreen() {
               membershipUpdatedAt: serverTimestamp(),
             });
             try {
-              await notifySubscriptionConfirmed(uid);
+              await notifySubscriptionConfirmedOnce(uid);
             } catch (notifErr) {
               console.warn("[membership] subscription_confirmed notify failed:", notifErr);
             }
@@ -255,13 +246,6 @@ export default function MembershipPlansScreen() {
 
         await finishTransaction({ purchase: existingPurchase, isConsumable: false } as any);
 
-        if (uid) {
-          try {
-            await notifySubscriptionConfirmed(uid);
-          } catch (notifErr) {
-            console.warn("[membership] subscription_confirmed notify failed:", notifErr);
-          }
-        }
         router.back();
         setBuying(false);
         return; // Exit here, do not call requestPurchase

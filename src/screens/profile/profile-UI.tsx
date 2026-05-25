@@ -1,9 +1,9 @@
 import { AppHeader } from "@/components/AppHeader";
 import { colors } from "@/theme/ThemeProvider";
 import { Ionicons } from "@expo/vector-icons";
+import { Image } from "expo-image";
 import {
   ActivityIndicator,
-  Image,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -82,7 +82,12 @@ export default function ProfileUI({
         {/* Profile Top Section */}
         <View style={styles.profileTop}>
           {photoURL ? (
-            <Image source={{ uri: photoURL }} style={styles.profilePhoto} />
+            <Image
+              source={{ uri: photoURL }}
+              style={styles.profilePhoto}
+              contentFit="cover"
+              cachePolicy="disk"
+            />
           ) : (
             <Ionicons
               name="person-circle-outline"

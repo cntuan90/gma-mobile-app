@@ -36,7 +36,7 @@ export default function RegisterRoute() {
    * @summary Checks if the user has inputted all required details for to register an account
    * @param email - User's inputted email.
    * @param password - User's inputted password.
-   * @param profile - The user's profile (firstName, lastName, gender, dateOfBirth).
+   * @param profile - The user's profile (firstName, lastName, pronouns, dateOfBirth).
    * @throws {never} Validation returns messages instead of throwing.
    * @Returns {string | null} Validation message or null when input is valid.
    */
@@ -48,7 +48,7 @@ export default function RegisterRoute() {
       !password ||
       !profile.firstName ||
       !profile.lastName ||
-      !profile.gender ||
+      !profile.pronouns ||
       !profile.dateOfBirth
     ) {
       return "Please fill in all required fields.";
@@ -93,7 +93,7 @@ export default function RegisterRoute() {
    * @summary User account is created and directed to verification screen, otherwise display an error due to validation of data failing.
    * @param email - User's inputted email.
    * @param password - User's inputted password.
-   * @param profile - The user's profile (firstName, lastName, gender, dateOfBirth).
+   * @param profile - The user's profile (firstName, lastName, pronouns, dateOfBirth).
    * @throws {never} Errors are handled and shown through alerts.
    * @Returns {Promise<void>} Resolves when registration flow completes.
    */

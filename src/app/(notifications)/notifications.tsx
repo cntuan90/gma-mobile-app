@@ -16,6 +16,8 @@ import {
   serverTimestamp,
   writeBatch,
 } from "@react-native-firebase/firestore";
+import { parseNotificationKind } from "@/types/notificationKinds";
+import { navigateFromNotificationData } from "@/utils/notificationNavigation.ts";
 import { useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
@@ -345,19 +347,24 @@ export default function NotificationsScreen() {
       await markReadOnServer([item.id]);
     }
 
-    const eventId =
-      item.data && typeof item.data.eventId === "string"
-        ? item.data.eventId
-        : undefined;
-    if (eventId) {
-      router.push({
-        pathname: "/event/event-details",
-        params: { id: eventId },
-      } as any);
+    if (item.kind === "event_cancelled") {
       return;
     }
 
-    Alert.alert(item.title, item.message || "No details.");
+    const kind = parseNotificationKind(item.kind);
+    if (kind === "event_booking_confirmed") {
+      router.push("/(profile)/booked-events" as any);
+      return;
+    }
+    if (
+      kind === "subscription_confirmed" ||
+      kind === "subscription_cancelled"
+    ) {
+      router.push("/(profile)/membership" as any);
+      return;
+    }
+
+    navigateFromNotificationData(item.data);
   };
 
   const handleCardLongPress = (item: NotificationItem) => {

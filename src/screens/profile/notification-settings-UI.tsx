@@ -31,7 +31,6 @@ import { SafeAreaView } from "react-native-safe-area-context";
 /** Toggles that control inbox visibility and push categories. */
 const INBOX_SETTING_KEYS: ReadonlySet<keyof NotificationSettings> = new Set([
   "pushNotification",
-  "specialOffers",
   "productUpdate",
   "paymentReminder",
   "upcomingEventReminders",
@@ -88,19 +87,14 @@ type CategoryToggle = {
   description: string;
 };
 
-const DEVICE_TOGGLE: CategoryToggle = {
+const PUSH_MASTER_TOGGLE: CategoryToggle = {
   key: "pushNotification",
-  label: "Alerts on this device",
+  label: "Push notifications",
   description:
-    "Phone notifications and booking confirmations. Turn off to stop alerts and unregister this device.",
+    "Device alerts and booking confirmations. Off stops push and removes this device from FCM.",
 };
 
 const CATEGORY_TOGGLES: CategoryToggle[] = [
-  {
-    key: "specialOffers",
-    label: "Recommended events",
-    description: "Events we think you may like.",
-  },
   {
     key: "productUpdate",
     label: "Event updates",
@@ -250,18 +244,18 @@ export default function NotificationSettingsScreen() {
           <LocationSettingsScreen />
 
           <View style={styles.section}>
-            <Text style={styles.sectionTitle}>This device</Text>
+            <Text style={styles.sectionTitle}>Push notifications</Text>
             <Text style={styles.syncHint}>
-              Saved to your account. Turning a category off hides those alerts;
-              turning it on again only shows new ones.
+              Saved to your account. The master switch controls all device push.
+              Category toggles only apply when push is on.
             </Text>
 
             <ToggleRow
-              label={DEVICE_TOGGLE.label}
-              description={DEVICE_TOGGLE.description}
+              label={PUSH_MASTER_TOGGLE.label}
+              description={PUSH_MASTER_TOGGLE.description}
               value={settings.pushNotification}
               disabled={busy}
-              onValueChange={(v) => void persist(DEVICE_TOGGLE.key, v)}
+              onValueChange={(v) => void persist(PUSH_MASTER_TOGGLE.key, v)}
             />
           </View>
 
@@ -281,7 +275,7 @@ export default function NotificationSettingsScreen() {
 
             {!settings.pushNotification ? (
               <Text style={styles.disabledHint}>
-                Turn on alerts on this device to manage categories.
+                Turn on push notifications to manage categories.
               </Text>
             ) : null}
           </View>

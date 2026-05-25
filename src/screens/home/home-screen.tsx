@@ -1,6 +1,7 @@
 import React, { useMemo } from "react";
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
   StyleSheet,
   Text,
@@ -17,6 +18,7 @@ import { colors } from "@/theme/ThemeProvider";
 import { useAuthUser, useAppLocation } from "@/context/GlobalContext";
 import {calculateHaversineDistance, logCustomEvent} from "@/components/utils";
 import {EVENT_CATEGORIES, EventDoc, TrackingLog} from "@/types/type.ts";
+import { canBookEvent } from "@/utils/eventAccess";
 
 export type RecommendedEvent = EventDoc & {
   finalScore: number;
@@ -211,6 +213,14 @@ export default function HomeUI({ events, loading, onRefresh }: HomeUIProps) {
   }, [events, userCoords, userDoc?.selectedTags]);
 
   const handlePressRsvp = async (item: EventDoc) => {
+      if (!canBookEvent(item, userDoc?.membershipStatus)) {
+        Alert.alert(
+          "Subscribers Only",
+          "This event is available to subscribed members only.",
+        );
+        return;
+      }
+
       await logCustomEvent(null, 'event_rsvp', {
           content_type: "event",
           item_id: item.id,

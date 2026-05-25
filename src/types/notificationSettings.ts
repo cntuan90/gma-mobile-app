@@ -3,24 +3,21 @@
  * Keys are stable for Firestore/Cloud Functions; UI labels live in notification-settings-UI.
  */
 export type NotificationSettings = {
-  emailNotification: boolean;
   pushNotification: boolean;
-  smsNotification: boolean;
-  specialOffers: boolean;
   productUpdate: boolean;
   paymentReminder: boolean;
   upcomingEventReminders: boolean;
 };
 
 export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
-  emailNotification: true,
   pushNotification: true,
-  smsNotification: false,
-  specialOffers: true,
   productUpdate: true,
   paymentReminder: true,
   upcomingEventReminders: true,
 };
+
+/** Legacy kinds with no UI toggle — never delivered or shown in inbox. */
+const DISABLED_NOTIFICATION_KINDS = new Set(["event_recommended"]);
 
 /**
  * @summary Reads one boolean toggle from raw Firestore settings with a default fallback.
@@ -52,13 +49,14 @@ export function mergeNotificationSettings(raw: unknown): NotificationSettings {
   }
   const o = raw as Record<string, unknown>;
   return {
-    emailNotification: readBool(o, "emailNotification", d.emailNotification),
     pushNotification: readBool(o, "pushNotification", d.pushNotification),
-    smsNotification: readBool(o, "smsNotification", d.smsNotification),
-    specialOffers: readBool(o, "specialOffers", d.specialOffers),
     productUpdate: readBool(o, "productUpdate", d.productUpdate),
     paymentReminder: readBool(o, "paymentReminder", d.paymentReminder),
-    upcomingEventReminders: readBool(o, "upcomingEventReminders", d.upcomingEventReminders),
+    upcomingEventReminders: readBool(
+      o,
+      "upcomingEventReminders",
+      d.upcomingEventReminders,
+    ),
   };
 }
 
@@ -108,8 +106,6 @@ export function settingKeyForNotificationKind(
   switch (kind) {
     case "event_booking_confirmed":
       return "pushNotification";
-    case "event_recommended":
-      return "specialOffers";
     case "event_reminder_2days":
     case "event_reminder_1day":
       return "upcomingEventReminders";
@@ -158,6 +154,7 @@ export function isNotificationVisibleInInbox(
   since: NotificationSettingsSince | undefined,
   createdAt: unknown,
 ): boolean {
+  if (DISABLED_NOTIFICATION_KINDS.has(kind)) return false;
   if (!isSettingEnabledForKind(kind, settings)) return false;
 
   const key = settingKeyForNotificationKind(kind);
@@ -180,6 +177,7 @@ export function isNotificationKindEnabled(
   kind: string,
   settings: NotificationSettings,
 ): boolean {
+  if (DISABLED_NOTIFICATION_KINDS.has(kind)) return false;
   if (!settings.pushNotification) return false;
   const key = settingKeyForNotificationKind(kind);
   if (key === null) return true;

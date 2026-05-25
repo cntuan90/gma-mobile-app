@@ -9,45 +9,43 @@ import { LearningDoc } from "@/types/type";
 import type { FirebaseFirestoreTypes } from "@react-native-firebase/firestore";
 import {
   collection,
+  getDocs,
   getDocsFromServer,
 } from "@react-native-firebase/firestore";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Alert, Linking } from "react-native";
 import { useUser } from "@/hooks/useUser.ts";
 
-function mapLearningSnapshot(
-  querySnapshot: FirebaseFirestoreTypes.QuerySnapshot,
-  bookmarkedIds: Record<string, boolean>,
-): LearningDoc[] {
-  return querySnapshot.docs.map(
-    (doc: FirebaseFirestoreTypes.QueryDocumentSnapshot) => {
-      const data = doc.data();
+function isPublishedLearning(data: Record<string, unknown>): boolean {
+  const status = String(data.status ?? "published").trim().toLowerCase();
+  return status === "published";
+}
 
-      const videoDownloadUrl = normalizeHttpsUrl(
-        String(data.videoDownloadUrl || ""),
-      );
-
-      return {
-        id: doc.id,
-        title: String(data.title || "Untitled Content"),
-        duration: String(data.duration || "0:00"),
-        thumbnailUrl: normalizeHttpsUrl(String(data.thumbnailUrl || "")),
-        description: String(data.description || "No description available."),
-        videoDownloadUrl,
-        attachmentDownloadUrl: normalizeHttpsUrl(
-          String(data.attachmentDownloadUrl || ""),
-        ),
-        accessType: data.accessType ?? "free",
-        isBookmarked: !!bookmarkedIds[doc.id],
-      } as LearningDoc;
-    },
+function mapLearningDoc(
+  docSnap: FirebaseFirestoreTypes.QueryDocumentSnapshot,
+): LearningDoc {
+  const data = docSnap.data() as Record<string, unknown>;
+  const videoDownloadUrl = normalizeHttpsUrl(
+    String(data.videoDownloadUrl || ""),
   );
+
+  return {
+    id: docSnap.id,
+    title: String(data.title || "Untitled Content"),
+    duration: String(data.duration || "0:00"),
+    thumbnailUrl: normalizeHttpsUrl(String(data.thumbnailUrl || "")),
+    description: String(data.description || "No description available."),
+    videoDownloadUrl,
+    attachmentDownloadUrl: normalizeHttpsUrl(
+      String(data.attachmentDownloadUrl || ""),
+    ),
+    accessType: (data.accessType as LearningDoc["accessType"]) ?? "free",
+    isBookmarked: false,
+  };
 }
 
 /**
- * @summary Loads learning content, bookmark state, and file/open handlers for the learning UI.
- * @throws {never} Errors are handled and surfaced through alerts.
- * @Returns {React.JSX.Element} Learning screen with content and actions.
+ * @summary Loads published learning content; bookmark flags merged without refetching the catalog.
  */
 export default function LearningRoute() {
   const [videos, setVideos] = useState<LearningDoc[]>([]);
@@ -61,35 +59,45 @@ export default function LearningRoute() {
 
   const isSubscriber = userDoc?.membershipStatus === "active";
 
-  const loadVideos = useCallback(
-    async (fromPullRefresh: boolean) => {
-      if (fromPullRefresh) setRefreshing(true);
-      else setIsLoading(true);
-      try {
-        const querySnapshot = await getDocsFromServer(
-          collection(db, "learningVideos"),
-        );
-        setVideos(mapLearningSnapshot(querySnapshot, bookmarkedIds));
-      } catch (error) {
-        console.error("Error loading learningVideos:", error);
-        Alert.alert("Error", "Failed to sync with learning database.");
-      } finally {
-        setIsLoading(false);
-        setRefreshing(false);
-      }
-    },
-    [bookmarkedIds],
-  );
+  const loadVideos = useCallback(async (fromPullRefresh: boolean) => {
+    if (fromPullRefresh) setRefreshing(true);
+    else setIsLoading(true);
+    try {
+      const learningRef = collection(db, "learningVideos");
+      const querySnapshot = fromPullRefresh
+        ? await getDocsFromServer(learningRef)
+        : await getDocs(learningRef);
+      const rows = querySnapshot.docs
+        .filter((d) => isPublishedLearning(d.data() as Record<string, unknown>))
+        .map((d) => mapLearningDoc(d));
+      setVideos(rows);
+    } catch (error) {
+      console.error("Error loading learningVideos:", error);
+      Alert.alert("Error", "Failed to sync with learning database.");
+    } finally {
+      setIsLoading(false);
+      setRefreshing(false);
+    }
+  }, []);
 
   useEffect(() => {
     void loadVideos(false);
   }, [loadVideos]);
 
+  const videosWithBookmarks = useMemo(
+    () =>
+      videos.map((v) => ({
+        ...v,
+        isBookmarked: !!bookmarkedIds[v.id],
+      })),
+    [videos, bookmarkedIds],
+  );
+
   const handleBookmarkPress = async (id: string) => {
-    const originalVideo = videos.find((v) => v.id === id);
+    const originalVideo = videosWithBookmarks.find((v) => v.id === id);
     if (originalVideo) {
       try {
-        await toggleBookmark(originalVideo as any);
+        await toggleBookmark(originalVideo);
       } catch {
         Alert.alert("Error", "Could not update bookmark.");
       }
@@ -135,7 +143,7 @@ export default function LearningRoute() {
 
   return (
     <LearningScreenUI
-      events={videos}
+      events={videosWithBookmarks}
       loading={isLoading || isBookmarksLoading}
       refreshing={refreshing}
       onRefresh={() => void loadVideos(true)}

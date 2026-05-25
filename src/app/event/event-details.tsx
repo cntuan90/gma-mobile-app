@@ -5,6 +5,10 @@ import { auth, db } from "@/services/authService";
 import { buildTicketQrValue } from "@/services/ticketService";
 import { EventDoc } from "@/types/type";
 import {
+  canBookEvent,
+  enrichEventDoc,
+} from "@/utils/eventAccess";
+import {
   collection,
   doc,
   getDoc,
@@ -62,18 +66,12 @@ export default function EventDetailScreen() {
           console.log("Fetched event data:", data?.location);
 
           // Determines the event type based on ticket prices. If both member and non-member prices are 0, it's a free event; otherwise, it's paid.
-          const memberPrice = data?.ticketPrices?.member ?? 0;
-          const nonMemberPrice = data?.ticketPrices?.nonMember ?? 0;
-
-          const derivedType =
-            memberPrice === 0 && nonMemberPrice === 0 ? "free" : "paid";
-
-          // Stores the combined ID and data in the event var.
-          setEvent({
-            id: eventSnap.id,
-            ...data,
-            type: derivedType,
-          } as EventDoc);
+          setEvent(
+            enrichEventDoc({
+              id: eventSnap.id,
+              ...(data as Omit<EventDoc, "id">),
+            } as EventDoc),
+          );
         }
       } catch (e) {
         console.error(e);
@@ -216,7 +214,7 @@ export default function EventDetailScreen() {
       return;
     }
 
-    if (event.type !== "free" && userDoc?.membershipStatus !== "active") {
+    if (!canBookEvent(event, userDoc?.membershipStatus)) {
       Alert.alert(
         "Subscribers Only",
         "This event is available to subscribed members only.",
@@ -245,6 +243,7 @@ export default function EventDetailScreen() {
       onBook={handleBook}
       isBooked={isBookedBool}
       ticketQrValue={ticketQrValue}
+      membershipStatus={userDoc?.membershipStatus}
     />
   );
 }

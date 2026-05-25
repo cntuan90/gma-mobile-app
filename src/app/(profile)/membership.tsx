@@ -115,7 +115,7 @@ export default function MembershipScreen() {
       return;
     }
     Alert.alert(
-      "Manage subscription",
+      "Cancel subscription",
       "Open Google Play → Payments & subscriptions → Subscriptions to cancel or change your plan.",
       [{ text: "OK" }],
     );
@@ -175,13 +175,18 @@ export default function MembershipScreen() {
 
         {membershipStatus !== "active" && (
             <Pressable
-                style={styles.primaryButton}
-                onPress={() => router.push("/(profile)/membership-plans")}
+              style={styles.primaryButton}
+              onPress={() => router.push("/(profile)/membership-plans")}
             >
-              <Text style={styles.primaryButtonText}>
-                {isMember ? "Change / Upgrade plan" : "See premium plans"}
-              </Text>
+              <Text style={styles.primaryButtonText}>Change plan</Text>
             </Pressable>
+            <Pressable
+              style={styles.secondaryButton}
+              onPress={() => setShowCancelModal(true)}
+            >
+              <Text style={styles.secondaryButtonText}>Cancel subscription</Text>
+            </Pressable>
+          </>
         )}
 
         {isMember ? (

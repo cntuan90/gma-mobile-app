@@ -1,9 +1,11 @@
+import { CachedListImage } from "@/components/CachedListImage";
 import { LearningDoc } from "@/types/type";
 import { normalizeHttpsUrl } from "@/services/learningStorageUrls";
 import { Ionicons } from "@expo/vector-icons";
 import React, { useMemo } from "react";
-import { Image, Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { colors } from "@/theme/ThemeProvider";
+import { formatLearningDuration } from "@/utils/learningDuration";
 
 const PLACEHOLDER_THUMB =
   "https://via.placeholder.com/800x450.png?text=No+Thumbnail";
@@ -39,13 +41,14 @@ export default function LearningCard({
     <Pressable style={styles.card} onPress={onPressCard}>
       {/* Visual Header */}
       <View style={styles.imageContainer}>
-        <Image
-          source={{ uri: thumbnailUri }}
-          style={styles.thumbnail}
-          resizeMode="cover"
+        <CachedListImage
+          uri={thumbnailUri}
+          accessibilityLabel={`${item.title} thumbnail`}
         />
         <View style={styles.durationBadge}>
-          <Text style={styles.durationText}>{item.duration}</Text>
+          <Text style={styles.durationText}>
+            {formatLearningDuration(item.duration)}
+          </Text>
         </View>
       </View>
 
@@ -103,8 +106,6 @@ const styles = StyleSheet.create({
     backgroundColor: "#eee",
     position: "relative",
   },
-  thumbnail: { width: "100%", height: "100%" },
-
   bookmarkButton: {
     position: "absolute",
     right: 10,

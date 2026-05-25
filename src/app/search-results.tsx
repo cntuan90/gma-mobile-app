@@ -27,6 +27,7 @@ import {
   parseSearchKeywords,
   sortEventsBySearchRelevance,
 } from "@/utils/eventSearch";
+import { filterUpcomingEvents, isEventUpcoming } from "@/utils/eventAccess";
 
 /**
  * search-results.tsx
@@ -142,13 +143,16 @@ export default function SearchResultsLogic() {
         .filter(Boolean);
 
       const byId = new Map(allEvents.map((e) => [e.id, e]));
-      return orderedIds.map((id) => byId.get(id)).filter(Boolean) as EventDoc[];
+      return filterUpcomingEvents(
+        orderedIds.map((id) => byId.get(id)).filter(Boolean) as EventDoc[],
+      );
     }
 
     // Normal search (Apply / magnify): filter by query, location, date, tags; then relevance sort.
     const queryKeywords = parseSearchKeywords(searchQuery);
 
     const matched = allEvents.filter((event) => {
+      if (!isEventUpcoming(event)) return false;
       const eventDate = event.dateTime.toDate();
       const dateSearchText = buildEventDateSearchText(eventDate);
       const searchableText = buildEventSearchableText(event, dateSearchText);

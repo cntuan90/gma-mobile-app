@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { onSnapshot } from "@react-native-firebase/firestore";
 import { auth, db, doc } from "@/services/authService";
+import { resolvePronounValue } from "@/constants/pronouns";
 import type { UserDoc } from "@/types/type";
 
 type UseUserState = {
@@ -49,7 +50,10 @@ export function useUser(): UseUserState {
           email: String(data.email ?? ""),
           firstName: String(data.firstName ?? ""),
           lastName: String(data.lastName ?? ""),
-          gender: (data.gender as any) ?? null,
+          pronouns:
+            resolvePronounValue(
+              typeof data.pronouns === "string" ? data.pronouns : null,
+            ) || null,
           dateOfBirth: (data.dateOfBirth as any) ?? null,
           role: String(data.role ?? "general"),
           selectedTags: Array.isArray(data.selectedTags)

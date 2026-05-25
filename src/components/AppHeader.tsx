@@ -12,9 +12,10 @@ import {
   query,
   where,
 } from "@react-native-firebase/firestore";
+import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { Image, Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { NotificationIcon, ProfileIcon } from "../../assets/icons";
 
 /**
@@ -250,6 +251,8 @@ export function AppHeader({
                 <Image
                   source={{ uri: userDoc.photoURL }}
                   style={styles.avatarImage}
+                  contentFit="cover"
+                  cachePolicy="disk"
                 />
               ) : (
                 <ProfileIcon width={18} height={18} />

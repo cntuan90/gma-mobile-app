@@ -1,6 +1,7 @@
 import { FirebaseFirestoreTypes } from "@react-native-firebase/firestore";
 import { ReactNode } from "react";
 import type { NotificationSettings } from "./notificationSettings";
+import type { PronounValue } from "@/constants/pronouns";
 import type { AttendeeDetail } from "./ticket";
 
 export type Category = "all" | "connect" | "grow" | "thrive";
@@ -9,7 +10,7 @@ export type UserDoc = {
   email: string;
   firstName: string;
   lastName: string;
-  gender: "male" | "female" | "other" | null;
+  pronouns?: PronounValue | null;
   dateOfBirth: FirebaseFirestoreTypes.Timestamp | null;
   role: string;
   selectedTags: string[];
@@ -48,6 +49,8 @@ export type EventDoc = {
   address: string;
   location: FirebaseFirestoreTypes.GeoPoint;
   image: string; // URL string
+  /** List/card thumbnail from Storage (`cover_thumb.jpg`); prefer in lists over `image`. */
+  imageThumbUrl?: string;
   type: "free" | "paid";
   interestTags: string[];
   category: Category;
@@ -84,7 +87,7 @@ export type EventDoc = {
 
 export type EventCardPreview = Pick<
     EventDoc,
-    'id' | 'title' | 'image' | 'dateTime' | 'address'
+    'id' | 'title' | 'image' | 'imageThumbUrl' | 'dateTime' | 'address'
 >;
 
 export interface EventCardProps {
@@ -243,7 +246,7 @@ export interface TrackingLog {
   search_term?: string;
 }
 
-/** Stored on booking documents; cancelled rows are hidden in the app. */
+/** Stored on booking documents; legacy `cancelled` rows are hidden (cancel now deletes the doc). */
 export type BookingStatus = "confirmed" | "cancelled";
 
 export type Booking = {
@@ -264,6 +267,7 @@ export type Booking = {
   event: {
     title: string;
     image: string;
+    imageThumbUrl?: string;
     dateTime: FirebaseFirestoreTypes.Timestamp;
     address: string;
   };
