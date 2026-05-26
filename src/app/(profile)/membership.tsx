@@ -173,7 +173,15 @@ export default function MembershipScreen() {
           )}
         </View>
 
-        {membershipStatus !== "active" && (
+        {!isMember ? (
+          <Pressable
+            style={styles.primaryButton}
+            onPress={() => router.push("/(profile)/membership-plans")}
+          >
+            <Text style={styles.primaryButtonText}>Upgrade to GMA Premium</Text>
+          </Pressable>
+        ) : (
+          <>
             <Pressable
               style={styles.primaryButton}
               onPress={() => router.push("/(profile)/membership-plans")}
@@ -188,15 +196,6 @@ export default function MembershipScreen() {
             </Pressable>
           </>
         )}
-
-        {isMember ? (
-          <Pressable
-            style={styles.secondaryButton}
-            onPress={() => setShowCancelModal(true)}
-          >
-            <Text style={styles.secondaryButtonText}>Cancel Membership</Text>
-          </Pressable>
-        ) : null}
       </ScrollView>
 
       <Modal
