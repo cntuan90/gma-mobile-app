@@ -1,11 +1,12 @@
 import { AppHeader } from "@/components/AppHeader";
+import { CachedListImage } from "@/components/CachedListImage";
 import { DIETARY_PRESET_LABELS } from "@/screens/event/booking-UI";
 import { colors } from "@/theme/ThemeProvider";
+import { EVENT_CARD_PLACEHOLDER, eventListImageUrl } from "@/utils/eventDisplay";
 import { Ionicons } from "@expo/vector-icons";
 import React from "react";
 import {
   ActivityIndicator,
-  Image,
   ScrollView,
   StyleSheet,
   Text,
@@ -33,6 +34,7 @@ export interface AttendeeDetailsUIProps {
   eventTime: string;
   eventLocation: string;
   eventImage: string;
+  eventImageThumbUrl?: string;
   eventPriceLabel: string;
   attendees: AttendeeFormState[];
   processing: boolean;
@@ -54,6 +56,7 @@ export function AttendeeDetailsUI({
   eventTime,
   eventLocation,
   eventImage,
+  eventImageThumbUrl,
   eventPriceLabel,
   attendees,
   processing,
@@ -63,6 +66,10 @@ export function AttendeeDetailsUI({
   onSubmit,
   onBack,
 }: AttendeeDetailsUIProps) {
+  const summaryImageUri =
+    eventListImageUrl({ image: eventImage, imageThumbUrl: eventImageThumbUrl }) ??
+    EVENT_CARD_PLACEHOLDER;
+
   return (
     <SafeAreaView style={styles.safe} edges={["top"]}>
       <AppHeader title="Attendee Details" showBack onPressBack={onBack} />
@@ -74,10 +81,12 @@ export function AttendeeDetailsUI({
         showsVerticalScrollIndicator
       >
         <View style={styles.summaryCard}>
-          <Image
-            source={{ uri: eventImage || "https://via.placeholder.com/150" }}
-            style={styles.image}
-          />
+          <View style={styles.image}>
+            <CachedListImage
+              uri={summaryImageUri}
+              accessibilityLabel={`${eventTitle || "Event"} cover`}
+            />
+          </View>
           <View style={styles.summaryText}>
             <Text style={styles.title} numberOfLines={2}>
               {eventTitle}

@@ -376,6 +376,7 @@ export default function AttendeeDetailsRoute() {
       eventTime={time}
       eventLocation={location}
       eventImage={image}
+      eventImageThumbUrl={imageThumbUrl}
       eventPriceLabel={eventPriceLabel}
       attendees={attendees}
       processing={processing}
