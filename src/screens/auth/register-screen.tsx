@@ -4,7 +4,8 @@ import { RegisterData } from "@/services/authService";
 import { colors } from "@/theme/ThemeProvider";
 import { Ionicons } from "@expo/vector-icons";
 import DateTimePicker from "@react-native-community/datetimepicker";
-import { useState } from "react";
+import { getTermsPolicyFileURL } from "@/services/platformLegal";
+import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -21,12 +22,6 @@ import {
   View,
 } from "react-native";
 import { Defs, RadialGradient, Rect, Stop, Svg } from "react-native-svg";
-
-/** Placeholder until GMA publishes live legal pages. Replace with production URLs. */
-export const GMA_TERMS_AND_CONDITIONS_URL =
-  "https://example.com/gma-terms-and-conditions";
-export const GMA_PRIVACY_POLICY_URL =
-  "https://example.com/gma-privacy-policy";
 
 async function openExternalUrl(url: string) {
   const supported = await Linking.canOpenURL(url);
@@ -94,8 +89,30 @@ export function RegisterScreen({
   const [pronouns, setPronouns] = useState<PronounValue | "">("");
   const [agreed, setAgreed] = useState(false);
   const [emailTouched, setEmailTouched] = useState(false);
+  const [legalDocURL, setLegalDocURL] = useState("");
 
   const passwordsMatch = password === confirmPassword;
+
+  useEffect(() => {
+    let cancelled = false;
+    void getTermsPolicyFileURL().then((url) => {
+      if (!cancelled) setLegalDocURL(url);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const openLegalDocument = () => {
+    if (!legalDocURL) {
+      Alert.alert(
+        "Unavailable",
+        "No Terms and Policies document has been uploaded yet.",
+      );
+      return;
+    }
+    void openExternalUrl(legalDocURL);
+  };
 
   // Date Picker States
   const [dateOfBirth, setDateOfBirth] = useState<Date | null>(null);
@@ -324,17 +341,11 @@ const validatePassword = (password: string) => {
 
             <Text style={styles.checkboxText}>
               I agree to GMA's{" "}
-              <Text
-                style={styles.linkText}
-                onPress={() => void openExternalUrl(GMA_TERMS_AND_CONDITIONS_URL)}
-              >
+              <Text style={styles.linkText} onPress={openLegalDocument}>
                 Terms and Conditions
               </Text>{" "}
               and{" "}
-              <Text
-                style={styles.linkText}
-                onPress={() => void openExternalUrl(GMA_PRIVACY_POLICY_URL)}
-              >
+              <Text style={styles.linkText} onPress={openLegalDocument}>
                 Privacy Policy
               </Text>
               .
