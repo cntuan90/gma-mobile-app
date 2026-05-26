@@ -28,3 +28,11 @@ export const PLATFORM_DOCUMENTATION_STORAGE_NAMES: Record<
   termsAndConditions: "terms-and-conditions",
   privacyPolicy: "privacy-policy",
 };
+
+export const PLATFORM_DOCUMENTATION_LABELS: Record<
+  PlatformDocumentationKey,
+  string
+> = {
+  termsAndConditions: "Terms and Conditions",
+  privacyPolicy: "Privacy Policy",
+};

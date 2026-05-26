@@ -4,7 +4,11 @@ import { RegisterData } from "@/services/authService";
 import { colors } from "@/theme/ThemeProvider";
 import { Ionicons } from "@expo/vector-icons";
 import DateTimePicker from "@react-native-community/datetimepicker";
-import { getTermsPolicyFileURL } from "@/services/platformLegal";
+import {
+  PLATFORM_DOCUMENTATION_LABELS,
+  type PlatformDocumentationKey,
+} from "@/config/adminStoragePaths";
+import { getPlatformLegalDocuments } from "@/services/platformLegal";
 import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -89,29 +93,52 @@ export function RegisterScreen({
   const [pronouns, setPronouns] = useState<PronounValue | "">("");
   const [agreed, setAgreed] = useState(false);
   const [emailTouched, setEmailTouched] = useState(false);
-  const [legalDocURL, setLegalDocURL] = useState("");
+  const [legalUrls, setLegalUrls] = useState<
+    Partial<Record<PlatformDocumentationKey, string>>
+  >({});
 
   const passwordsMatch = password === confirmPassword;
 
   useEffect(() => {
     let cancelled = false;
-    void getTermsPolicyFileURL().then((url) => {
-      if (!cancelled) setLegalDocURL(url);
+    void getPlatformLegalDocuments().then((docs) => {
+      if (!cancelled) {
+        setLegalUrls({
+          termsAndConditions: docs.termsAndConditions?.fileURL ?? "",
+          privacyPolicy: docs.privacyPolicy?.fileURL ?? "",
+        });
+      }
     });
     return () => {
       cancelled = true;
     };
   }, []);
 
-  const openLegalDocument = () => {
-    if (!legalDocURL) {
+  const openLegalDocument = (key: PlatformDocumentationKey) => {
+    const url = legalUrls[key];
+    if (!url) {
       Alert.alert(
         "Unavailable",
-        "No Terms and Policies document has been uploaded yet.",
+        `${PLATFORM_DOCUMENTATION_LABELS[key]} has not been uploaded yet.`,
       );
       return;
     }
-    void openExternalUrl(legalDocURL);
+    void openExternalUrl(url);
+  };
+
+  const renderLegalLink = (key: PlatformDocumentationKey) => {
+    const available = Boolean(legalUrls[key]);
+    return (
+      <Text
+        style={available ? styles.linkText : styles.linkTextUnavailable}
+        onPress={() => openLegalDocument(key)}
+      >
+        {PLATFORM_DOCUMENTATION_LABELS[key]}
+        {!available ? (
+          <Text style={styles.unavailableHint}> (not available)</Text>
+        ) : null}
+      </Text>
+    );
   };
 
   // Date Picker States
@@ -340,15 +367,8 @@ const validatePassword = (password: string) => {
             </TouchableOpacity>
 
             <Text style={styles.checkboxText}>
-              I agree to GMA's{" "}
-              <Text style={styles.linkText} onPress={openLegalDocument}>
-                Terms and Conditions
-              </Text>{" "}
-              and{" "}
-              <Text style={styles.linkText} onPress={openLegalDocument}>
-                Privacy Policy
-              </Text>
-              .
+              I agree to GMA's {renderLegalLink("termsAndConditions")} and{" "}
+              {renderLegalLink("privacyPolicy")}.
             </Text>
           </View>
 
@@ -527,5 +547,19 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: "600",
     textDecorationLine: "underline",
+  },
+
+  linkTextUnavailable: {
+    color: colors.darkGrey,
+    fontSize: 13,
+    fontWeight: "500",
+    textDecorationLine: "none",
+  },
+
+  unavailableHint: {
+    color: colors.darkGrey,
+    fontSize: 12,
+    fontStyle: "italic",
+    fontWeight: "400",
   },
 });
