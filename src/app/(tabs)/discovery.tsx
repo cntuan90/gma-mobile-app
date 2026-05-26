@@ -15,7 +15,7 @@ import {
   useBookmarks,
   useEvents,
 } from "@/context/GlobalContext";
-import { canBookEvent } from "@/utils/eventAccess";
+import { canBookEvent, isMembersOnlyAccess } from "@/utils/eventAccess";
 import { DiscoveryScreenUI } from "@/screens/discovery/discovery-screen";
 import { EventDoc } from "@/types/type";
 
@@ -123,9 +123,8 @@ export default function DiscoveryScreen() {
       // Checks if the event matches the selected access filter.
       const matchesAccess =
         accessFilter === "all" ||
-        (accessFilter === "free" && event.type?.toLowerCase() === "free") ||
-        (accessFilter === "subscriber" &&
-          (event.ticketAccess ?? "").toLowerCase().includes("members"));
+        (accessFilter === "free" && !isMembersOnlyAccess(event.ticketAccess)) ||
+        (accessFilter === "subscriber" && isMembersOnlyAccess(event.ticketAccess));
 
 
       return matchesCategory && matchesAccess;
