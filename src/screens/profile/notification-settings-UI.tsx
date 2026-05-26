@@ -91,7 +91,7 @@ const PUSH_MASTER_TOGGLE: CategoryToggle = {
   key: "pushNotification",
   label: "Push notifications",
   description:
-    "Device alerts and booking confirmations. Off stops push and removes this device from FCM.",
+    "Turn off to stop all notifications on this device.",
 };
 
 const CATEGORY_TOGGLES: CategoryToggle[] = [
@@ -245,10 +245,6 @@ export default function NotificationSettingsScreen() {
 
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Push notifications</Text>
-            <Text style={styles.syncHint}>
-              Saved to your account. The master switch controls all device push.
-              Category toggles only apply when push is on.
-            </Text>
 
             <ToggleRow
               label={PUSH_MASTER_TOGGLE.label}
@@ -324,12 +320,6 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     color: colors.textOnSecondary,
     marginBottom: 4,
-  },
-  syncHint: {
-    fontSize: 13,
-    color: "#666",
-    marginBottom: 4,
-    lineHeight: 18,
   },
   disabledHint: {
     fontSize: 13,
