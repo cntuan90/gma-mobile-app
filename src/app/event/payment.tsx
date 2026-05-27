@@ -7,6 +7,7 @@ import { PaymentScreenUI } from "@/screens/event/payment-UI";
 import { notifyBookingConfirmed } from "@/services/bookingNotifications";
 import { auth, db } from "@/services/authService";
 import { bookingEventSnapshot } from "@/utils/bookingEventSnapshot";
+import { validateClientBookingCapacity } from "@/utils/bookingCapacity";
 import { enrichEventDoc } from "@/utils/eventAccess";
 import type { EventDoc } from "@/types/type";
 import {
@@ -27,6 +28,12 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useState } from "react";
 import { Alert } from "react-native";
 
+/**
+ * @summary Extracts Stripe PaymentIntent id from a client secret value.
+ * @param clientSecret - Stripe client secret in the form `pi_xxx_secret_xxx`.
+ * @throws {never} String parsing does not throw.
+ * @Returns {string} PaymentIntent id or empty string when format is invalid.
+ */
 function paymentIntentIdFromClientSecret(clientSecret: string): string {
   const idx = clientSecret.indexOf("_secret_");
   if (idx === -1) return "";
@@ -59,9 +66,29 @@ export default function PaymentScreen() {
     attendeesJson: String(params.attendees ?? "[]"),
   };
 
+  /**
+   * @summary Persists event booking data after checkout and routes to confirmation.
+   * @param bookingId - Initial booking identifier placeholder before Firestore write.
+   * @param user - Authenticated Firebase user for booking ownership.
+   * @param amountMinor - Checkout total in minor currency units (cents).
+   * @param stripePaymentIntentId - Stripe PaymentIntent id, when a paid sheet completed.
+   * @throws {never} Errors are handled with alerts and guarded returns.
+   * @Returns {Promise<void>} Resolves when storage and navigation complete.
+   */
   const handleStorage = async (bookingId: string, user: FirebaseAuthTypes.User, amountMinor: number, stripePaymentIntentId?: string | null) => {
     try{
       if (paymentData.type === "event" && paymentData.eventId) {
+        const requestedTickets = Number.parseInt(paymentData.ticketCount, 10) || 1;
+        const storageGuard = await validateClientBookingCapacity({
+          uid: user.uid,
+          eventId: paymentData.eventId,
+          requestedTickets,
+        });
+        if (!storageGuard.ok) {
+          Alert.alert(storageGuard.title, storageGuard.message);
+          return;
+        }
+
         let dietaryTags: string[] = [];
         try {
           dietaryTags = JSON.parse(paymentData.dietaryTagsJson) as string[];
@@ -171,6 +198,11 @@ export default function PaymentScreen() {
     }
   }
 
+  /**
+   * @summary Validates checkout prerequisites, opens Stripe sheet, and finalizes booking storage.
+   * @throws {never} Validation and payment failures are surfaced via alerts.
+   * @Returns {Promise<void>} Resolves after payment flow completes or exits early.
+   */
   const handlePayment = async () => {
     const user = auth.currentUser;
     if (!user) {
@@ -184,6 +216,19 @@ export default function PaymentScreen() {
         "Set EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY in your environment.",
       );
       return;
+    }
+
+    if (paymentData.type === "event" && paymentData.eventId) {
+      const requestedTickets = Number.parseInt(paymentData.ticketCount, 10) || 1;
+      const capacityGuard = await validateClientBookingCapacity({
+        uid: user.uid,
+        eventId: paymentData.eventId,
+        requestedTickets,
+      });
+      if (!capacityGuard.ok) {
+        Alert.alert(capacityGuard.title, capacityGuard.message);
+        return;
+      }
     }
 
     const amountMinor = priceStringToMinorUnits(paymentData.price);

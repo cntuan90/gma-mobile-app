@@ -4,6 +4,7 @@ import EventDetailUI from "@/screens/event/event-details-UI"; // Default import 
 import { auth, db } from "@/services/authService";
 import { buildTicketQrValue } from "@/services/ticketService";
 import { EventDoc } from "@/types/type";
+import { validateClientBookingCapacity } from "@/utils/bookingCapacity";
 import {
   canBookEvent,
   enrichEventDoc,
@@ -206,9 +207,9 @@ export default function EventDetailScreen() {
   /**
    * @summary Starts the booking flow for eligible events.
    * @throws {never} Validation failures are shown via alerts.
-   * @Returns {void} Navigates to booking when allowed.
+   * @Returns {Promise<void>} Navigates to booking when allowed.
    */
-  const handleBook = () => {
+  const handleBook = async () => {
     if (!event?.id) {
       Alert.alert("Error", "Event booking is not available.");
       return;
@@ -221,6 +222,23 @@ export default function EventDetailScreen() {
       );
       return;
     }
+
+    const user = auth.currentUser;
+    if (!user) {
+      Alert.alert("Error", "You must be logged in.");
+      return;
+    }
+
+    const bookingGuard = await validateClientBookingCapacity({
+      uid: user.uid,
+      eventId: event.id,
+      requestedTickets: 1,
+    });
+    if (!bookingGuard.ok) {
+      Alert.alert(bookingGuard.title, bookingGuard.message);
+      return;
+    }
+
     router.push({
       pathname: "/event/booking",
       params: { eventId: event.id },

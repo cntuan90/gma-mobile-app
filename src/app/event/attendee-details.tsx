@@ -4,6 +4,7 @@ import {
 } from "@/screens/event/attendee-details-UI";
 import { notifyBookingConfirmed } from "@/services/bookingNotifications";
 import { bookingEventSnapshot } from "@/utils/bookingEventSnapshot";
+import { validateClientBookingCapacity } from "@/utils/bookingCapacity";
 import { enrichEventDoc } from "@/utils/eventAccess";
 import type { EventDoc } from "@/types/type";
 import { auth, db } from "@/services/authService";
@@ -22,12 +23,22 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useState } from "react";
 import { Alert } from "react-native";
 
-/** Additional guests only — ticket 1 is always the logged-in booker. */
+/**
+ * @summary Calculates how many guest forms are needed beyond the logged-in booker.
+ * @param ticketCount - Total tickets selected in booking checkout.
+ * @throws {never} Pure numeric helper does not throw.
+ * @Returns {number} Count of additional attendees to collect.
+ */
 function additionalAttendeeCount(ticketCount: number): number {
   return Math.max(0, ticketCount - 1);
 }
 
-/** Builds an empty form state for each additional guest. */
+/**
+ * @summary Builds empty attendee form rows for each additional guest ticket.
+ * @param count - Number of additional guest rows to initialize.
+ * @throws {never} Pure state factory does not throw.
+ * @Returns {AttendeeFormState[]} Initialized attendee form state array.
+ */
 function buildInitialAttendees(count: number): AttendeeFormState[] {
   return Array.from({ length: count }, () => ({
     firstName: "",
@@ -39,10 +50,15 @@ function buildInitialAttendees(count: number): AttendeeFormState[] {
   }));
 }
 
-/**
- * @summary Queries Firestore users collection by email to check registration + membershipStatus.
- */
 /** Active subscriber: registered user with membershipStatus === "active". */
+/**
+ * @summary Determines whether a looked-up guest is an active member.
+ * @param lookup - Lookup result for a guest email.
+ * @param lookup.isRegistered - Whether the guest email matches a user account.
+ * @param lookup.membershipStatus - Membership status from the matched user document.
+ * @throws {never} Pure predicate does not throw.
+ * @Returns {boolean} True only for registered guests with active membership.
+ */
 function isGuestActiveMember(lookup: {
   isRegistered: boolean;
   membershipStatus?: string;
@@ -50,6 +66,15 @@ function isGuestActiveMember(lookup: {
   return lookup.isRegistered && lookup.membershipStatus === "active";
 }
 
+/**
+ * @summary Builds the per-guest validation message for members-only events.
+ * @param lookup - Lookup result for the guest email.
+ * @param lookup.isRegistered - Whether the guest email belongs to a GMA account.
+ * @param lookup.membershipStatus - Membership status for the guest account.
+ * @param guestLabel - Human-readable label for alert messaging (e.g. "Guest 2").
+ * @throws {never} Pure formatter does not throw.
+ * @Returns {string | null} Error message when invalid, otherwise null.
+ */
 function guestMemberErrorMessage(
   lookup: { isRegistered: boolean; membershipStatus?: string },
   guestLabel: string,
@@ -61,6 +86,12 @@ function guestMemberErrorMessage(
   return `${guestLabel}: is not an active subscriber. Only members can be added to this event.`;
 }
 
+/**
+ * @summary Looks up a user by email to verify registration and membership status.
+ * @param email - Guest email address entered in attendee details.
+ * @throws {never} Lookup failures resolve as not-registered via calling flow.
+ * @Returns {Promise<{isRegistered: boolean; userId?: string; membershipStatus?: string;}>} Guest lookup result payload.
+ */
 async function lookupByEmail(email: string): Promise<{
   isRegistered: boolean;
   userId?: string;
@@ -121,6 +152,14 @@ export default function AttendeeDetailsRoute() {
     () => Array(guestCount).fill(null),
   );
 
+  /**
+   * @summary Updates one attendee field and clears stale member errors after email edits.
+   * @param index - Zero-based attendee row index.
+   * @param field - Target attendee field key to update.
+   * @param value - New value for the selected field.
+   * @throws {never} State updates are local and guarded.
+   * @Returns {void} Applies local form state updates.
+   */
   const handleChangeField = (
     index: number,
     field: keyof AttendeeFormState,
@@ -140,6 +179,13 @@ export default function AttendeeDetailsRoute() {
     }
   };
 
+  /**
+   * @summary Toggles a dietary preset tag for one attendee row.
+   * @param index - Zero-based attendee row index.
+   * @param label - Dietary tag label to add or remove.
+   * @throws {never} State updates are local and guarded.
+   * @Returns {void} Applies updated dietary tag selections.
+   */
   const handleToggleDietaryTag = (index: number, label: string) => {
     setAttendees((prev) => {
       const updated = [...prev];
@@ -154,6 +200,12 @@ export default function AttendeeDetailsRoute() {
     });
   };
 
+  /**
+   * @summary Toggles the Other dietary option and clears note when turning it off.
+   * @param index - Zero-based attendee row index.
+   * @throws {never} State updates are local and guarded.
+   * @Returns {void} Applies updated Other dietary state.
+   */
   const handleToggleDietaryOther = (index: number) => {
     setAttendees((prev) => {
       const updated = [...prev];
@@ -223,6 +275,16 @@ export default function AttendeeDetailsRoute() {
     setProcessing(true);
 
     try {
+      const capacityCheck = await validateClientBookingCapacity({
+        uid: user.uid,
+        eventId,
+        requestedTickets: ticketCount,
+      });
+      if (!capacityCheck.ok) {
+        Alert.alert(capacityCheck.title, capacityCheck.message);
+        return;
+      }
+
       // 2. Validate guest emails against Firestore in parallel
       const lookupResults = await Promise.all(
         attendees.map((a) => lookupByEmail(a.email)),

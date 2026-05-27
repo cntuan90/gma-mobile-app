@@ -6,6 +6,7 @@ import { auth, db } from "@/services/authService";
 import { colors } from "@/theme/ThemeProvider";
 import { EventDoc } from "@/types/type.ts";
 import { bookingEventSnapshot } from "@/utils/bookingEventSnapshot";
+import { validateClientBookingCapacity } from "@/utils/bookingCapacity";
 import {
   canBookEvent,
   enrichEventDoc,
@@ -38,6 +39,12 @@ export default function BookingRoute() {
 
   const presetLabels = DIETARY_PRESET_LABELS as readonly string[];
 
+  /**
+   * @summary Toggles a preset dietary tag for the booking owner.
+   * @param label - Dietary tag label to add or remove.
+   * @throws {never} State updates are local and guarded.
+   * @Returns {void} Applies updated dietary tag selections.
+   */
   const toggleDietaryTag = (label: string) => {
     if (!presetLabels.includes(label)) return;
     setDietaryTags((prev) =>
@@ -45,6 +52,11 @@ export default function BookingRoute() {
     );
   };
 
+  /**
+   * @summary Toggles the Other dietary option and clears note when turning it off.
+   * @throws {never} State updates are local and guarded.
+   * @Returns {void} Applies updated Other dietary state.
+   */
   const toggleDietaryOther = () => {
     setDietaryOtherSelected((prev) => {
       if (prev) {
@@ -118,6 +130,16 @@ export default function BookingRoute() {
         "Subscribers Only",
         "This event is available to subscribed members only.",
       );
+      return;
+    }
+
+    const bookingGuard = await validateClientBookingCapacity({
+      uid: user.uid,
+      eventId: event.id,
+      requestedTickets: tickets,
+    });
+    if (!bookingGuard.ok) {
+      Alert.alert(bookingGuard.title, bookingGuard.message);
       return;
     }
 
