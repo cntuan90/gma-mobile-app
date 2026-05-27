@@ -108,7 +108,7 @@ const CATEGORY_TOGGLES: CategoryToggle[] = [
   {
     key: "upcomingEventReminders",
     label: "Booked event reminders",
-    description: "Reminders 1–2 days before events you registered for.",
+    description: "Reminder the day before events you registered for.",
   },
 ];
 

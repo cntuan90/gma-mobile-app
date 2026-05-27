@@ -5,7 +5,6 @@ import { useRouter } from "expo-router";
 import React, { useCallback, useMemo, useRef, useState } from "react";
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import { useEvents } from "@/context/GlobalContext";
-import analytics from "@react-native-firebase/analytics";
 import { logSearch } from "@/components/utils";
 
 /**
@@ -113,7 +112,7 @@ export default function SearchScreenLogic() {
       },
     } as any);
     if (query.trim()) {
-      void logSearch(analytics, {
+      void logSearch(null, {
         search_term: query.trim(),
       });
     }
@@ -207,7 +206,7 @@ export default function SearchScreenLogic() {
         },
       } as any);
       if (userQuery.trim()) {
-        void logSearch(analytics, {
+        void logSearch(null, {
           search_term: userQuery.trim(),
         });
       }
