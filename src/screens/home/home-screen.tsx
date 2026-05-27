@@ -19,6 +19,8 @@ import { useAuthUser, useAppLocation } from "@/context/GlobalContext";
 import {calculateHaversineDistance, logCustomEvent} from "@/components/utils";
 import {EVENT_CATEGORIES, EventDoc, TrackingLog} from "@/types/type.ts";
 import { canBookEvent } from "@/utils/eventAccess";
+import { validateClientBookingCapacity } from "@/utils/bookingCapacity";
+import { auth } from "@/services/authService";
 
 export type RecommendedEvent = EventDoc & {
   finalScore: number;
@@ -218,6 +220,22 @@ export default function HomeUI({ events, loading, onRefresh }: HomeUIProps) {
           "Subscribers Only",
           "This event is available to subscribed members only.",
         );
+        return;
+      }
+
+      const user = auth.currentUser;
+      if (!user) {
+        Alert.alert("Error", "You must be logged in.");
+        return;
+      }
+
+      const bookingGuard = await validateClientBookingCapacity({
+        uid: user.uid,
+        eventId: item.id,
+        requestedTickets: 1,
+      });
+      if (!bookingGuard.ok) {
+        Alert.alert(bookingGuard.title, bookingGuard.message);
         return;
       }
 

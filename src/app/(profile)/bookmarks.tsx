@@ -1,7 +1,9 @@
 import { useBookmarks } from "@/context/GlobalContext";
 import { useUser } from "@/hooks/useUser";
 import { fetchBookmarkedContentForCurrentUser } from "@/services/bookmarkContent";
+import { auth } from "@/services/authService";
 import { canBookEvent } from "@/utils/eventAccess";
+import { validateClientBookingCapacity } from "@/utils/bookingCapacity";
 import { BookmarksUI } from "@/screens/profile/bookmarks-UI";
 import { EventDoc, LearningDoc } from "@/types/type";
 import { useRouter } from "expo-router";
@@ -63,7 +65,7 @@ export default function BookmarksRoute() {
         } as any)
       }
       onRemoveBookmark={toggleBookmark}
-      onRsvp={(item) => {
+      onRsvp={async (item) => {
         if (!canBookEvent(item, userDoc?.membershipStatus)) {
           Alert.alert(
             "Subscribers Only",
@@ -71,6 +73,23 @@ export default function BookmarksRoute() {
           );
           return;
         }
+
+        const user = auth.currentUser;
+        if (!user) {
+          Alert.alert("Error", "You must be logged in.");
+          return;
+        }
+
+        const bookingGuard = await validateClientBookingCapacity({
+          uid: user.uid,
+          eventId: item.id,
+          requestedTickets: 1,
+        });
+        if (!bookingGuard.ok) {
+          Alert.alert(bookingGuard.title, bookingGuard.message);
+          return;
+        }
+
         router.push({
           pathname: "/event/booking",
           params: { eventId: item.id },

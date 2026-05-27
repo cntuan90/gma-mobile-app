@@ -18,6 +18,8 @@ import {
 import { canBookEvent, isMembersOnlyAccess } from "@/utils/eventAccess";
 import { DiscoveryScreenUI } from "@/screens/discovery/discovery-screen";
 import { EventDoc } from "@/types/type";
+import { auth } from "@/services/authService";
+import { validateClientBookingCapacity } from "@/utils/bookingCapacity";
 
 /**
  * @summary Calculates distance from user coordinates to an event location.
@@ -259,7 +261,7 @@ export default function DiscoveryScreen() {
             });
             router.push({ pathname: "/event/event-details", params: { id: item.id } } as any);
           }}
-          onRsvp={(item: EventDoc) => {
+          onRsvp={async (item: EventDoc) => {
             if (!canBookEvent(item, userDoc?.membershipStatus)) {
               Alert.alert(
                 "Subscribers Only",
@@ -267,6 +269,23 @@ export default function DiscoveryScreen() {
               );
               return;
             }
+
+            const user = auth.currentUser;
+            if (!user) {
+              Alert.alert("Error", "You must be logged in.");
+              return;
+            }
+
+            const bookingGuard = await validateClientBookingCapacity({
+              uid: user.uid,
+              eventId: item.id,
+              requestedTickets: 1,
+            });
+            if (!bookingGuard.ok) {
+              Alert.alert(bookingGuard.title, bookingGuard.message);
+              return;
+            }
+
             void logCustomEvent(null, 'event_rsvp', {
               content_type: "event",
               item_id: item.id,
