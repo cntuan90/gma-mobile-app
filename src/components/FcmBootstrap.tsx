@@ -59,6 +59,12 @@ export function FcmBootstrap() {
   const pushOnRef = useRef(pushOn);
   pushOnRef.current = pushOn;
 
+  // Track the last user we registered tokens for so we can clean up on logout
+  // or account switching. This prevents a device token from remaining attached
+  // to an admin/partner account and showing those pushes while logged into a
+  // different (e.g. general) account.
+  const lastUidRef = useRef<string | null>(null);
+
   useEffect(() => {
     void configureForegroundPushDisplay();
   }, []);
@@ -102,10 +108,17 @@ export function FcmBootstrap() {
 
     void (async () => {
       try {
+        // If the signed-in user changed, detach the device token from the previous user.
+        if (lastUidRef.current && lastUidRef.current !== uid) {
+          await unregisterUserFcmToken(lastUidRef.current);
+        }
+
         if (pushOn) {
           await registerUserFcmToken(uid);
+          lastUidRef.current = uid;
         } else {
           await unregisterUserFcmToken(uid);
+          if (lastUidRef.current === uid) lastUidRef.current = null;
         }
       } catch (e) {
         console.warn("[FCM] register/unregister failed:", e);
@@ -133,6 +146,15 @@ export function FcmBootstrap() {
     notifLoading,
     pushOn,
   ]);
+
+  useEffect(() => {
+    // Cleanup on logout/unmount: best-effort detach token from previous user doc.
+    if (user?.uid) return;
+    if (!lastUidRef.current) return;
+    const prev = lastUidRef.current;
+    lastUidRef.current = null;
+    void unregisterUserFcmToken(prev);
+  }, [user?.uid]);
 
   useEffect(() => {
     const messaging = getMessaging();

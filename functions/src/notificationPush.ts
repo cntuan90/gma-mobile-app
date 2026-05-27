@@ -217,6 +217,12 @@ export async function deliverNotificationQueueEntry(
     }
 
     const isMemberKind = MEMBER_KINDS.has(kind);
+    // Hard stop: never deliver portal/admin kinds to general users.
+    // This protects against accidental targeting or token leakage in Firestore.
+    if (!isMemberKind && role === "general") {
+      skippedCount++;
+      continue;
+    }
     if (isMemberKind && role === "general") {
       const settings = readMemberSettings(user.notificationSettings);
       const sinceKey = settingKeyForKind(kind);
