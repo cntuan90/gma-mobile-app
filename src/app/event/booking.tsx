@@ -12,7 +12,16 @@ import {
   enrichEventDoc,
   isMembersOnlyAccess,
 } from "@/utils/eventAccess";
-import { addDoc, collection, doc, getDoc, serverTimestamp } from "@react-native-firebase/firestore";
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  query,
+  runTransaction,
+  serverTimestamp,
+  where,
+} from "@react-native-firebase/firestore";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
 import { ActivityIndicator, Alert, View } from "react-native";
@@ -36,6 +45,7 @@ export default function BookingRoute() {
   const [dietaryTags, setDietaryTags] = useState<string[]>([]);
   const [dietaryOtherSelected, setDietaryOtherSelected] = useState(false);
   const [dietaryOtherNote, setDietaryOtherNote] = useState("");
+  const [alreadyBookedTickets, setAlreadyBookedTickets] = useState(0);
 
   const presetLabels = DIETARY_PRESET_LABELS as readonly string[];
 
@@ -95,6 +105,37 @@ export default function BookingRoute() {
     loadEvent();
   }, [eventId]);
 
+  useEffect(() => {
+    async function loadExistingBookings() {
+      const uid = auth.currentUser?.uid;
+      if (!uid || !event?.id) {
+        setAlreadyBookedTickets(0);
+        return;
+      }
+
+      try {
+        const bookingsSnap = await getDocs(
+          query(
+            collection(db, "users", uid, "bookings"),
+            where("eventId", "==", event.id),
+          ),
+        );
+        const booked = bookingsSnap.docs.reduce((sum, bookingSnap) => {
+          const booking = bookingSnap.data() as { status?: string; ticketCount?: unknown };
+          const status = String(booking.status ?? "").toLowerCase();
+          if (status === "cancelled" || status === "canceled") return sum;
+          const count = Number(booking.ticketCount ?? 1);
+          return sum + (Number.isFinite(count) && count > 0 ? count : 1);
+        }, 0);
+        setAlreadyBookedTickets(booked);
+      } catch {
+        setAlreadyBookedTickets(0);
+      }
+    }
+
+    loadExistingBookings();
+  }, [event?.id]);
+
   // Multiplies the ticket count var by the price var  and stores the result in totalPrice var.
   // Gets ticket prices safely from the event.
   // Stores price values derived from event ticket pricing data.
@@ -110,6 +151,37 @@ export default function BookingRoute() {
 
   // Calculates the total price from ticket count and price per ticket.
   const totalPrice = tickets * (isFreeEvent ? 0 : checkedPrice);
+
+  const totalTickets = Number(event?.totalTickets ?? 0);
+  const capacityLimit =
+    Number.isFinite(totalTickets) && totalTickets > 0 ? totalTickets : 0;
+  const sold = Number(event?.ticketsSold ?? 0);
+  const remainingByCapacity =
+    capacityLimit > 0 ? Math.max(0, capacityLimit - (Number.isFinite(sold) ? sold : 0)) : Number.MAX_SAFE_INTEGER;
+  const maxTicketsPerUser = Number(event?.maxTicketsPerUser ?? 0);
+  const remainingByUserLimit =
+    Number.isFinite(maxTicketsPerUser) && maxTicketsPerUser > 0
+      ? Math.max(0, maxTicketsPerUser - alreadyBookedTickets)
+      : Number.MAX_SAFE_INTEGER;
+  const maxSelectableTickets = Math.max(
+    0,
+    Math.min(remainingByCapacity, remainingByUserLimit),
+  );
+  const ticketsLeftText =
+    capacityLimit > 0
+      ? `${Math.max(0, remainingByCapacity)}/${capacityLimit} left`
+      : "Unlimited tickets";
+  const canIncreaseTickets = tickets < maxSelectableTickets;
+  const canDecreaseTickets = tickets > 1;
+  const soldOut = maxSelectableTickets < 1;
+
+  useEffect(() => {
+    if (maxSelectableTickets < 1) {
+      setTickets(1);
+      return;
+    }
+    setTickets((current) => Math.min(current, maxSelectableTickets));
+  }, [maxSelectableTickets]);
 
   // For now, booking only supports free events for free-tier users.
   // This keeps pricing future-proof for later subscription logic.
@@ -207,16 +279,42 @@ export default function BookingRoute() {
     if (dietaryOtherSelected && otherTrim) dietaryFields.dietaryOtherNote = otherTrim;
     if (dietarySummary) dietaryFields.dietaryRequirements = dietarySummary;
 
-    const userBookingsRef = collection(db, "users", user.uid, "bookings");
-    const docRef = await addDoc(userBookingsRef, {
-      eventId: event.id,
-      eventTitle: event.title,
-      ticketCount: tickets,
-      totalPaid: totalPrice,
-      status: "confirmed",
-      createdAt: serverTimestamp(),
-      ...(Object.keys(dietaryFields).length ? dietaryFields : {}),
-      event: bookingEventSnapshot(event),
+    const bookingId = await runTransaction(db, async (transaction) => {
+      const eventRef = doc(db, "events", event.id);
+      const eventSnap = await transaction.get(eventRef);
+      if (!eventSnap.exists()) {
+        throw new Error("EVENT_MISSING");
+      }
+
+      const live = eventSnap.data() as Partial<EventDoc>;
+      const totalTicketsLive = Number(live.totalTickets ?? 0);
+      const capacityLimitLive =
+        Number.isFinite(totalTicketsLive) && totalTicketsLive > 0 ? totalTicketsLive : 0;
+      const soldLiveRaw = Number(live.ticketsSold ?? 0);
+      const soldLive = Number.isFinite(soldLiveRaw) ? soldLiveRaw : 0;
+
+      if (capacityLimitLive > 0) {
+        const remaining = Math.max(0, capacityLimitLive - soldLive);
+        if (remaining < tickets) {
+          throw new Error("SOLD_OUT");
+        }
+      }
+
+      transaction.update(eventRef, { ticketsSold: soldLive + tickets });
+
+      const bookingRef = doc(collection(db, "users", user.uid, "bookings"));
+      transaction.set(bookingRef, {
+        eventId: event.id,
+        eventTitle: event.title,
+        ticketCount: tickets,
+        totalPaid: totalPrice,
+        status: "confirmed",
+        createdAt: serverTimestamp(),
+        ...(Object.keys(dietaryFields).length ? dietaryFields : {}),
+        event: bookingEventSnapshot(event),
+      });
+
+      return bookingRef.id;
     });
 
     try {
@@ -228,7 +326,7 @@ export default function BookingRoute() {
     router.replace({
       pathname: "/event/confirmation",
       params: {
-        bookingId: docRef.id,
+        bookingId,
         title: event.title,
         time: event.dateTime ? formatDateTime(event.dateTime) : "Time TBD",
         location: event.address || "Location TBD",
@@ -241,7 +339,14 @@ export default function BookingRoute() {
     } as any);
   } catch (error) {
     console.error("Booking Error:", error);
-    Alert.alert("Booking Failed", "Please try again.");
+    const msg = error instanceof Error ? error.message : "";
+    if (msg === "SOLD_OUT") {
+      Alert.alert("Event full", "Not enough tickets left for this event.");
+    } else if (msg === "EVENT_MISSING") {
+      Alert.alert("Event unavailable", "This event is no longer available.");
+    } else {
+      Alert.alert("Booking Failed", "Please try again.");
+    }
   } finally {
     setProcessing(false);
   }
@@ -265,7 +370,7 @@ export default function BookingRoute() {
       tickets={tickets}
       totalPrice={totalPrice}
       onBack={() => router.back()}
-      onIncreaseTickets={() => setTickets((t) => t + 1)}
+      onIncreaseTickets={() => setTickets((t) => (t < maxSelectableTickets ? t + 1 : t))}
       onDecreaseTickets={() => setTickets((t) => (t > 1 ? t - 1 : 1))}
       onConfirm={handleConfirmBooking}
       dietaryTags={dietaryTags}
@@ -275,6 +380,12 @@ export default function BookingRoute() {
       dietaryOtherNote={dietaryOtherNote}
       onChangeDietaryOtherNote={setDietaryOtherNote}
       multiTicket={tickets >= 2} 
+      ticketsLeftText={ticketsLeftText}
+      canIncreaseTickets={canIncreaseTickets}
+      canDecreaseTickets={canDecreaseTickets}
+      maxTicketsPerUser={maxTicketsPerUser}
+      remainingPersonalTickets={remainingByUserLimit}
+      soldOut={soldOut}
     />
   );
 

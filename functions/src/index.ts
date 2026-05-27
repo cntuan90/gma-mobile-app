@@ -7,3 +7,7 @@ export {handlePlaySubscriptionRtdn} from "./playSubscriptionRtdn";
 export {processNotificationQueue} from "./processNotificationQueue";
 export {scheduledEventReminders} from "./scheduledEventReminders";
 export {pruneUnverifiedUsersWeekly} from "./pruneUnverifiedUsers";
+export {
+  onUserBookingCreatedUpdateTicketsSold,
+  onUserBookingDeletedUpdateTicketsSold,
+} from "./ticketsSoldTriggers";

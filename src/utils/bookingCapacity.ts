@@ -45,8 +45,8 @@ function isSoldOutStatus(status: unknown): boolean {
 }
 
 /**
- * @summary Resolves the effective event capacity limit from preferred fields.
- * @param event - Event document with capacity/ticket fields.
+ * @summary Resolves the effective event capacity limit from `totalTickets` only.
+ * @param event - Event document with ticket fields.
  * @throws {never} Pure resolver does not throw.
  * @Returns {number} Positive capacity limit, or 0 when unlimited/unknown.
  */

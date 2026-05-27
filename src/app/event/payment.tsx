@@ -16,10 +16,10 @@ import {
 } from "@/services/stripePaymentIntent";
 import { FirebaseAuthTypes } from "@react-native-firebase/auth";
 import {
-  addDoc,
   collection,
   doc,
   getDoc,
+  runTransaction,
   serverTimestamp,
 } from "@react-native-firebase/firestore";
 import { usePaymentSheet } from "@stripe/stripe-react-native";
@@ -138,20 +138,46 @@ export default function PaymentScreen() {
               dateTime: undefined as unknown as EventDoc["dateTime"],
             };
 
-        const docRef = await addDoc(userBookingsRef, {
-          eventId: paymentData.eventId,
-          eventTitle: paymentData.title,
-          ticketCount: Number.parseInt(paymentData.ticketCount, 10) || 1,
-          totalPaid: amountMinor / 100,
-          status: "confirmed",
-          paymentProvider: "stripe",
-          stripePaymentIntentId: stripePaymentIntentId || null,
-          createdAt: serverTimestamp(),
-          ...(Object.keys(dietaryFields).length ? dietaryFields : {}),
-          ...(attendees.length ? { attendees } : {}),
-          event: embeddedEvent,
+        bookingId = await runTransaction(db, async (transaction) => {
+          const eventRef = doc(db, "events", paymentData.eventId);
+          const liveSnap = await transaction.get(eventRef);
+          if (!liveSnap.exists()) {
+            throw new Error("EVENT_MISSING");
+          }
+
+          const live = liveSnap.data() as Partial<EventDoc>;
+          const totalTicketsLive = Number(live.totalTickets ?? 0);
+          const capacityLimitLive =
+            Number.isFinite(totalTicketsLive) && totalTicketsLive > 0 ? totalTicketsLive : 0;
+          const soldLiveRaw = Number(live.ticketsSold ?? 0);
+          const soldLive = Number.isFinite(soldLiveRaw) ? soldLiveRaw : 0;
+
+          if (capacityLimitLive > 0) {
+            const remaining = Math.max(0, capacityLimitLive - soldLive);
+            if (remaining < requestedTickets) {
+              throw new Error("SOLD_OUT");
+            }
+          }
+
+          transaction.update(eventRef, { ticketsSold: soldLive + requestedTickets });
+
+          const bookingRef = doc(collection(db, "users", user.uid, "bookings"));
+          transaction.set(bookingRef, {
+            eventId: paymentData.eventId,
+            eventTitle: paymentData.title,
+            ticketCount: requestedTickets,
+            totalPaid: amountMinor / 100,
+            status: "confirmed",
+            paymentProvider: "stripe",
+            stripePaymentIntentId: stripePaymentIntentId || null,
+            createdAt: serverTimestamp(),
+            ...(Object.keys(dietaryFields).length ? dietaryFields : {}),
+            ...(attendees.length ? { attendees } : {}),
+            event: embeddedEvent,
+          });
+
+          return bookingRef.id;
         });
-        bookingId = docRef.id;
 
         try {
           await notifyBookingConfirmed(
@@ -192,7 +218,13 @@ export default function PaymentScreen() {
       } as any);
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Something went wrong.";
-      Alert.alert("Payment error", msg);
+      if (msg === "SOLD_OUT") {
+        Alert.alert("Event full", "Not enough tickets left for this event.");
+      } else if (msg === "EVENT_MISSING") {
+        Alert.alert("Event unavailable", "This event is no longer available.");
+      } else {
+        Alert.alert("Payment error", msg);
+      }
     } finally {
       setProcessing(false);
     }

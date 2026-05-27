@@ -32,6 +32,12 @@ export interface BookingUIProps {
   processing: boolean;
   tickets: number;
   totalPrice: number;
+  ticketsLeftText?: string;
+  canIncreaseTickets?: boolean;
+  canDecreaseTickets?: boolean;
+  maxTicketsPerUser?: number;
+  remainingPersonalTickets?: number;
+  soldOut?: boolean;
   onBack: () => void;
   onIncreaseTickets: () => void;
   onDecreaseTickets: () => void;
@@ -71,6 +77,12 @@ export const BookingScreenUI: React.FC<BookingUIProps> = ({
   processing,
   tickets,
   totalPrice,
+  ticketsLeftText,
+  canIncreaseTickets = true,
+  canDecreaseTickets = true,
+  maxTicketsPerUser = 0,
+  remainingPersonalTickets,
+  soldOut = false,
   onBack,
   onIncreaseTickets,
   onDecreaseTickets,
@@ -141,10 +153,19 @@ export const BookingScreenUI: React.FC<BookingUIProps> = ({
         {/* Ticket Counter */}
         <View style={styles.counterSection}>
           <Text style={styles.sectionTitle}>Number of Tickets</Text>
+          {!!ticketsLeftText && <Text style={styles.ticketsLeftText}>{ticketsLeftText}</Text>}
+          {maxTicketsPerUser > 0 && typeof remainingPersonalTickets === "number" ? (
+            <Text style={styles.limitHint}>
+              {remainingPersonalTickets > 0
+                ? `Your limit: ${remainingPersonalTickets} more ticket(s)`
+                : `You reached your ${maxTicketsPerUser} ticket limit`}
+            </Text>
+          ) : null}
           <View style={styles.counterRow}>
             <TouchableOpacity
-              style={styles.circleBtn}
+              style={[styles.circleBtn, !canDecreaseTickets && styles.circleBtnDisabled]}
               onPress={onDecreaseTickets}
+              disabled={!canDecreaseTickets}
             >
               <Ionicons name="remove" size={24} color={colors.primary} />
             </TouchableOpacity>
@@ -152,8 +173,9 @@ export const BookingScreenUI: React.FC<BookingUIProps> = ({
             <Text style={styles.ticketCount}>{tickets}</Text>
 
             <TouchableOpacity
-              style={styles.circleBtn}
+              style={[styles.circleBtn, !canIncreaseTickets && styles.circleBtnDisabled]}
               onPress={onIncreaseTickets}
+              disabled={!canIncreaseTickets}
             >
               <Ionicons name="add" size={24} color={colors.primary} />
             </TouchableOpacity>
@@ -220,15 +242,15 @@ export const BookingScreenUI: React.FC<BookingUIProps> = ({
       {/* Confirm Button */}
       <View style={styles.bottomBar}>
         <TouchableOpacity
-          style={[styles.confirmBtn, processing && { opacity: 0.7 }]}
+          style={[styles.confirmBtn, (processing || soldOut) && { opacity: 0.7 }]}
           onPress={onConfirm}
-          disabled={processing}
+          disabled={processing || soldOut}
         >
           {processing ? (
             <ActivityIndicator color="#000" />
           ) : (
             <Text style={styles.confirmBtnText}>
-              {multiTicket ? "Next: Attendee Details" : "Confirm Booking"}
+              {soldOut ? "Sold Out" : multiTicket ? "Next: Attendee Details" : "Confirm Booking"}
             </Text>
           )}
         </TouchableOpacity>
@@ -260,7 +282,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.textOnPrimary,
     borderRadius: 15,
     padding: 15,
-    marginBottom: 30,
+    marginBottom: 10,
     elevation: 1,
   },
   image: {
@@ -290,16 +312,15 @@ const styles = StyleSheet.create({
   counterSection: {
     backgroundColor: colors.textOnPrimary,
     borderRadius: 15,
-    padding: 20,
     elevation: 1,
     alignItems: "center",
-    marginBottom: 30,
+    marginBottom: 10,
   },
   sectionTitle: {
     fontSize: 20,
     color: colors.saveBtnTextColor,
     fontWeight: "bold",
-    marginBottom: 15,
+    marginBottom: 5,
   },
   counterRow: {
     flexDirection: "row",
@@ -314,11 +335,25 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
   },
+  circleBtnDisabled: {
+    opacity: 0.4,
+  },
   ticketCount: {
     fontSize: 24,
     fontWeight: "bold",
     width: 40,
     textAlign: "center",
+  },
+  ticketsLeftText: {
+    fontSize: 20,
+    fontWeight: "700",
+    color: colors.primary,
+    marginBottom: 8,
+  },
+  limitHint: {
+    fontSize: 14,
+    color: colors.saveBtnTextColor,
+    marginBottom: 14,
   },
   dietarySection: {
     backgroundColor: colors.textOnPrimary,

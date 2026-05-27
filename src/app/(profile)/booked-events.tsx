@@ -9,6 +9,7 @@ import {
 } from "@/services/bookedEventsContent";
 import { Booking } from "@/types/type";
 import { BookedEventsUI } from "@/screens/profile/my-bookings-UI";
+import { adjustEventTicketsSold } from "@/utils/adjustEventTicketsSold";
 
 /**
  * @summary Loads the user's bookings and hydrates event details by id (no full events scan).
@@ -56,6 +57,15 @@ export default function BookedEventsRoute() {
     setCancellingBookingId(booking.id);
     try {
       await deleteDoc(doc(db, "users", uid, "bookings", booking.id));
+      // User cancellation removes their booking doc, so we must decrement the event's sold count.
+      try {
+        await adjustEventTicketsSold({
+          eventId: booking.eventId,
+          delta: -Number(booking.ticketCount),
+        });
+      } catch (err) {
+        console.warn("[booked-events] ticketsSold decrement failed:", err);
+      }
       setBookedEvents((prev) => prev.filter((b) => b.id !== booking.id));
     } catch (err) {
       console.error("[booked-events] cancel booking failed:", err);
