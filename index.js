@@ -1,9 +1,12 @@
 import "react-native-gesture-handler";
 import "@react-native-firebase/app";
-import messaging from "@react-native-firebase/messaging";
+import {
+  getMessaging,
+  setBackgroundMessageHandler,
+} from "@react-native-firebase/messaging";
 import { Platform } from "react-native";
 
-messaging().setBackgroundMessageHandler(async () => {
+setBackgroundMessageHandler(getMessaging(), async () => {
   // Notification payloads are displayed by the OS; data-only messages can be handled here if needed.
 });
 

@@ -236,20 +236,20 @@ const validatePassword = (password: string) => {
         </Svg>
       </View>
 
-      {/* Logo */}
-      <View style={styles.logoContainer}>
-        <Image
-          source={require("../../../assets/images/gma-in-app-white-logo.png")}
-          style={styles.logo}
-          resizeMode="contain"
-        />
-      </View>
-
       <ScrollView
         contentContainerStyle={styles.formScrollContent}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
+        {/* Logo (in scroll flow so it can't overlap the form) */}
+        <View style={styles.logoContainer}>
+          <Image
+            source={require("../../../assets/images/gma-in-app-white-logo.png")}
+            style={styles.logo}
+            resizeMode="contain"
+          />
+        </View>
+
         {/* Registration Form */}
         <View style={styles.registerBox}>
           <TextInput
@@ -407,17 +407,14 @@ const styles = StyleSheet.create({
   },
 
   logoContainer: {
-    position: "absolute",
-    top: 70,
-    left: 0,
-    right: 0,
     alignItems: "center",
-    zIndex: 2,
+    marginTop: 28,
+    marginBottom: 18,
   },
 
   logo: {
-    width: 200,
-    height: 120,
+    width: 190,
+    height: 105,
   },
 
   formScrollContent: {
@@ -425,8 +422,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "flex-start",
     paddingHorizontal: 24,
-    paddingTop: 220,
-    paddingBottom: 40,
+    paddingTop: 24,
+    paddingBottom: 32,
   },
 
   registerBox: {

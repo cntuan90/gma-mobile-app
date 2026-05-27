@@ -242,7 +242,8 @@ const styles = StyleSheet.create({
 
   container: {
     padding: 20,
-    paddingBottom: 24,
+    // Small bottom padding; SafeArea handles device/tab bar inset.
+    paddingBottom: 12,
   },
 
   searchBar: {

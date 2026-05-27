@@ -301,7 +301,8 @@ const styles = StyleSheet.create({
   },
   listContent: {
     padding: 10,
-    paddingBottom: 24,
+    // Keep a small bottom gutter; SafeArea + tab bar already add space.
+    paddingBottom: 12,
   },
 
   categoryRow: {

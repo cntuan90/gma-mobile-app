@@ -1,5 +1,5 @@
 import { prepareProfileAvatarForUpload } from "@/utils/profileImageOptimize";
-import storage from "@react-native-firebase/storage";
+import { getStorage, ref } from "@react-native-firebase/storage";
 import { Platform } from "react-native";
 
 const PROFILE_AVATAR_FILE = "avatar.jpg";
@@ -40,7 +40,7 @@ export async function uploadUserProfileAvatar(
 ): Promise<string> {
   const compressedUri = await prepareProfileAvatarForUpload(localUri);
   const path = userProfileAvatarPath(uid);
-  const imageRef = storage().ref(path);
+  const imageRef = ref(getStorage(), path);
   await imageRef.putFile(normalizeLocalUri(compressedUri), {
     contentType: "image/jpeg",
   });

@@ -2,8 +2,18 @@ import {onSchedule} from "firebase-functions/v2/scheduler";
 import {getFirestore, Timestamp} from "firebase-admin/firestore";
 import * as logger from "firebase-functions/logger";
 
+type MemberSettings = {
+  pushNotification: boolean;
+  upcomingEventReminders: boolean;
+};
+
+const DEFAULT_MEMBER_SETTINGS: MemberSettings = {
+  pushNotification: true,
+  upcomingEventReminders: true,
+};
+
 /**
- * @summary Daily scheduler: member 1/2-day and admin/partner 2/7-day event reminder pushes.
+ * @summary Daily scheduler: member 1-day and admin/partner 2/7-day event reminder pushes.
  * @throws {Error} Re-throws when reminder processing fails so the job surfaces in logs.
  * @Returns {import("firebase-functions/v2/scheduler").ScheduleFunction} Runs 06:00 Australia/Sydney.
  */
@@ -17,6 +27,8 @@ export const scheduledEventReminders = onSchedule(
     const db = getFirestore();
     const now = Timestamp.now();
 
+    const SYDNEY_TZ = "Australia/Sydney";
+
     /**
      * @summary End-of-day timestamp N calendar days from now (reminder window upper bound).
      * @param days - Days ahead to include in the window.
@@ -28,6 +40,30 @@ export const scheduledEventReminders = onSchedule(
       d.setDate(d.getDate() + days);
       d.setHours(23, 59, 59, 999);
       return Timestamp.fromDate(d);
+    };
+
+    /**
+     * @summary Stable Sydney-local date key used for idempotent message ids.
+     * @Returns {string} `YYYYMMDD` in Australia/Sydney timezone.
+     */
+    const sydneyDateKey = (d = new Date()): string => {
+      const iso = d.toLocaleDateString("en-CA", {timeZone: SYDNEY_TZ}); // YYYY-MM-DD
+      return iso.replace(/-/g, "");
+    };
+
+    /**
+     * @summary Ensures a string is safe to use in Firestore document ids.
+     */
+    const idPart = (v: unknown): string =>
+      String(v ?? "")
+        .trim()
+        .replace(/[^\w.-]+/g, "_")
+        .slice(0, 160);
+
+    const chunk = <T,>(arr: T[], size: number): T[][] => {
+      const out: T[][] = [];
+      for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
+      return out;
     };
 
     /**
@@ -45,6 +81,91 @@ export const scheduledEventReminders = onSchedule(
         return !!(data.reminder7daySent || data.reminder5daySent);
       }
       return !!(data.reminder2daySent || data.reminder3daySent);
+    }
+
+    async function isAdminReminderEnabled(
+      adminId: string,
+      kind: "7days" | "2days",
+    ): Promise<boolean> {
+      const snap = await db.collection("users").doc(adminId).get();
+      if (!snap.exists) return true;
+      const data = snap.data() ?? {};
+      const prefs = (data.adminNotificationPreferences ?? {}) as Record<string, unknown>;
+      if (kind === "7days") {
+        const v = prefs.eventReminder7Days ?? prefs.eventReminder5Days;
+        return v === undefined ? true : v !== false;
+      }
+      const v = prefs.eventReminder2Days ?? prefs.eventReminder3Days;
+      return v === undefined ? true : v !== false;
+    }
+
+    async function isPartnerReminderEnabled(
+      partnerId: string,
+      kind: "7days" | "2days",
+    ): Promise<boolean> {
+      const snap = await db.collection("users").doc(partnerId).get();
+      if (!snap.exists) return true;
+      const data = snap.data() ?? {};
+      const prefs = (data.notificationPreferences ?? {}) as Record<string, unknown>;
+      if (kind === "7days") {
+        const v = prefs.eventReminder7Days ?? prefs.eventReminder5Days;
+        return v === undefined ? true : v !== false;
+      }
+      const v = prefs.eventReminder2Days ?? prefs.eventReminder3Days;
+      return v === undefined ? true : v !== false;
+    }
+
+    function readMemberSettings(raw: unknown): MemberSettings {
+      if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+        return {...DEFAULT_MEMBER_SETTINGS};
+      }
+      const o = raw as Record<string, unknown>;
+      const d = DEFAULT_MEMBER_SETTINGS;
+      const bool = (key: keyof MemberSettings, fallback: boolean): boolean =>
+        typeof o[key] === "boolean" ? (o[key] as boolean) : fallback;
+      return {
+        pushNotification: bool("pushNotification", d.pushNotification),
+        upcomingEventReminders: bool(
+          "upcomingEventReminders",
+          d.upcomingEventReminders,
+        ),
+      };
+    }
+
+    async function isMemberDayBeforeReminderEnabled(
+      userId: string,
+    ): Promise<boolean> {
+      const snap = await db.collection("users").doc(userId).get();
+      if (!snap.exists) return false;
+      const data = snap.data() ?? {};
+      if (data.role !== "general") return false;
+      const settings = readMemberSettings(data.notificationSettings);
+      return settings.pushNotification && settings.upcomingEventReminders;
+    }
+
+    function buildAdminInboxBody(
+      events: {eventTitle: string; partnerName: string}[],
+    ): string {
+      return events
+        .map((e) => `• "${e.eventTitle}" by ${e.partnerName}`)
+        .join("\n");
+    }
+
+    function buildAdminPushBody(
+      events: {eventTitle: string; partnerName: string}[],
+      kind: "7days" | "2days",
+    ): string {
+      const count = events.length;
+      const windowLabel = kind === "7days" ? "in 7 days" : "in 2 days";
+
+      if (count === 1) {
+        const e = events[0];
+        return `"${e.eventTitle}" by ${e.partnerName} ${windowLabel}. Tap to review.`;
+      }
+
+      const first = events[0];
+      const more = count - 1;
+      return `${count} events ${windowLabel}: "${first.eventTitle}" and ${more} more. Tap to view.`;
     }
 
     /**
@@ -74,37 +195,57 @@ export const scheduledEventReminders = onSchedule(
       kind: string;
       title: string;
       body: string;
+      inboxBody?: string;
       targetUserIds: string[];
       data?: Record<string, string>;
+      messageId?: string;
     }): Promise<void> {
       const targetUserIds = [...new Set(payload.targetUserIds)];
       if (targetUserIds.length === 0) return;
 
       const createdAt = Timestamp.now();
-      await db.collection("notificationQueue").add({
-        ...payload,
-        targetUserIds,
-        status: "pending",
-        createdAt,
-      });
+      const dayKey = sydneyDateKey();
+      const inboxText = payload.inboxBody ?? payload.body;
+      const messageId =
+        payload.messageId ??
+        idPart([payload.kind, targetUserIds.join("_"), dayKey].join("_"));
 
-      const batch = db.batch();
-      targetUserIds.forEach((userId) => {
-        const ref = db
-          .collection("users")
-          .doc(userId)
-          .collection("notifications")
-          .doc();
-        batch.set(ref, {
+      const queueRef = db.collection("notificationQueue").doc(messageId);
+      try {
+        await queueRef.create({
           kind: payload.kind,
           title: payload.title,
           body: payload.body,
+          targetUserIds,
           data: payload.data ?? {},
-          read: false,
+          status: "pending",
           createdAt,
         });
-      });
-      await batch.commit();
+      } catch (e) {
+        // Idempotency: if already queued, do not fan-out inbox duplicates.
+        logger.info("queueNotification skipped (already exists)", {messageId});
+        return;
+      }
+
+      for (const ids of chunk(targetUserIds, 500)) {
+        const batch = db.batch();
+        ids.forEach((userId) => {
+          const ref = db
+            .collection("users")
+            .doc(userId)
+            .collection("notifications")
+            .doc(messageId);
+          batch.set(ref, {
+            kind: payload.kind,
+            title: payload.title,
+            body: inboxText,
+            data: payload.data ?? {},
+            read: false,
+            createdAt,
+          });
+        });
+        await batch.commit();
+      }
     }
 
     /**
@@ -154,31 +295,23 @@ export const scheduledEventReminders = onSchedule(
     }
 
     /**
-     * @summary Queues member 1- or 2-day event reminders and marks events as reminded.
-     * @param kind - `2days`: after the 1-day window through cutoff(2); `1day`: now through cutoff(1).
+     * @summary Queues member day-before event reminders and marks events as reminded.
      * @throws {Error} When event queries or batch updates fail.
      * @Returns {Promise<void>} Resolves after notifications are queued and flags set.
      */
-    async function processUserWindow(kind: "2days" | "1day") {
-      const sentField =
-        kind === "2days" ? "userReminder2daySent" : "userReminder1daySent";
-      const notifyKind =
-        kind === "2days" ? "event_reminder_2days" : "event_reminder_1day";
-      const title =
-        kind === "2days" ? "Your event is in 2 days" : "See you tomorrow!";
+    async function processUserWindow(kind: "1day") {
+      const sentField = "userReminder1daySent";
+      const notifyKind = "event_reminder_1day";
+      const title = "See you tomorrow!";
 
       let q = db
         .collection("events")
         .where("eventApprovalStatus", "==", "approved");
 
       q =
-        kind === "1day"
-          ? q
-              .where("dateTime", ">=", now)
-              .where("dateTime", "<=", cutoff(1))
-          : q
-              .where("dateTime", ">", cutoff(1))
-              .where("dateTime", "<=", cutoff(2));
+        q
+          .where("dateTime", ">=", now)
+          .where("dateTime", "<=", cutoff(1));
 
       const snap = await q.get();
 
@@ -191,26 +324,41 @@ export const scheduledEventReminders = onSchedule(
           const eventTitle = d.data().title as string;
           const attendeeIds = await getEventAttendeeIds(eventId);
           const generalIds = await filterToGeneralUsers(attendeeIds);
+
+          const enabledIds: string[] = [];
           await Promise.all(
-            generalIds.map((uid) =>
+            generalIds.map(async (uid) => {
+              if (await isMemberDayBeforeReminderEnabled(uid)) {
+                enabledIds.push(uid);
+              }
+            }),
+          );
+
+          if (enabledIds.length === 0) return;
+
+          await Promise.all(
+            enabledIds.map((uid) =>
               queueNotification({
                 kind: notifyKind,
                 title,
                 body:
-                  kind === "2days"
-                    ? `"${eventTitle}" is happening in 2 days. We're looking forward to seeing you there!`
-                    : `"${eventTitle}" is tomorrow. Don't forget — we can't wait to see you!`,
+                  `"${eventTitle}" is tomorrow. Don't forget — we can't wait to see you!`,
                 targetUserIds: [uid],
                 data: {eventId},
+                messageId: idPart(
+                  ["member", uid, eventId, notifyKind, sydneyDateKey()].join("_"),
+                ),
               }),
             ),
           );
         }),
       );
 
-      const batch = db.batch();
-      unsent.forEach((d) => batch.update(d.ref, {[sentField]: true}));
-      await batch.commit();
+      for (const docs of chunk(unsent, 500)) {
+        const batch = db.batch();
+        docs.forEach((d) => batch.update(d.ref, {[sentField]: true}));
+        await batch.commit();
+      }
     }
 
     /**
@@ -254,23 +402,30 @@ export const scheduledEventReminders = onSchedule(
       );
 
       const adminIds = await getAdminUserIds();
+      const enabledAdminIds = (
+        await Promise.all(
+          adminIds.map(async (id) => ((await isAdminReminderEnabled(id, kind)) ? id : null)),
+        )
+      ).filter((id): id is string => id !== null);
+
       const adminKind =
         kind === "7days" ? "event_reminder_7days" : "event_reminder_2days";
       const adminTitle =
         kind === "7days"
           ? `${events.length} event${events.length > 1 ? "s" : ""} coming up in 7 days`
           : `${events.length} event${events.length > 1 ? "s" : ""} starting in 2 days`;
-      const eventList = events
-        .map((e) => `• "${e.eventTitle}" by ${e.partnerName}`)
-        .join("\n");
+      const inboxBody = buildAdminInboxBody(events);
+      const pushBody = buildAdminPushBody(events, kind);
 
-      if (adminIds.length > 0) {
+      if (enabledAdminIds.length > 0) {
         await queueNotification({
           kind: adminKind,
           title: adminTitle,
-          body: eventList,
-          targetUserIds: adminIds,
-          data: {eventId: events[0].eventId},
+          body: pushBody,
+          inboxBody,
+          targetUserIds: enabledAdminIds,
+          data: {window: kind},
+          messageId: idPart(["admin_digest", kind, sydneyDateKey()].join("_")),
         });
       }
 
@@ -279,8 +434,10 @@ export const scheduledEventReminders = onSchedule(
       await Promise.all(
         events
           .filter((e) => e.submittedBy)
-          .map((e) =>
-            queueNotification({
+          .map(async (e) => {
+            const partnerId = e.submittedBy!;
+            if (!(await isPartnerReminderEnabled(partnerId, kind))) return;
+            return queueNotification({
               kind: partnerKind,
               title:
                 kind === "7days"
@@ -290,22 +447,26 @@ export const scheduledEventReminders = onSchedule(
                 kind === "7days"
                   ? `"${e.eventTitle}" is coming up in 7 days. Time to make sure everything is in order!`
                   : `"${e.eventTitle}" begins in 2 days. Do a final check — is everything ready?`,
-              targetUserIds: [e.submittedBy!],
-              data: {eventId: e.eventId},
-            }),
-          ),
+              targetUserIds: [partnerId],
+              data: {window: kind, eventId: e.eventId},
+              messageId: idPart(
+                ["partner", kind, partnerId, e.eventId, sydneyDateKey()].join("_"),
+              ),
+            });
+          }),
       );
 
-      const batch = db.batch();
-      unsent.forEach((d) => batch.update(d.ref, {[sentField]: true}));
-      await batch.commit();
+      for (const docs of chunk(unsent, 500)) {
+        const batch = db.batch();
+        docs.forEach((d) => batch.update(d.ref, {[sentField]: true}));
+        await batch.commit();
+      }
     }
 
     try {
       await Promise.allSettled([
         processAdminPartnerWindow("7days"),
         processAdminPartnerWindow("2days"),
-        processUserWindow("2days"),
         processUserWindow("1day"),
       ]);
       logger.info("scheduledEventReminders completed");
