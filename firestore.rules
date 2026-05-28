@@ -1,0 +1,213 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // --- HELPER FUNCTIONS ---
+
+    // Checks if the user is authenticated
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // Helper to pull the signed-in user's profile document
+    function getUserDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    // Helper to pull data from the user's profile document
+    // Returns null when the profile does not exist yet.
+    function getUserData() {
+      return getUserDoc().data;
+    }
+
+    // Returns the partner identifier for the signed-in user.
+    // Some partners store a stable `partnerId` in their profile; otherwise fall back to their UID.
+    function currentPartnerId() {
+      return getUserData() != null && getUserData().partnerId != null
+        ? getUserData().partnerId
+        : request.auth.uid;
+    }
+
+    // Checks if the authenticated user has an 'admin' role
+    function isAdmin() {
+      return isSignedIn() &&
+        getUserData() != null &&
+        getUserData().role == 'admin';
+    }
+
+    // Checks if the authenticated user has a 'partner' role
+    function isPartner() {
+      return isSignedIn() &&
+        getUserData() != null &&
+        getUserData().role == 'partner';
+    }
+
+    // Checks if a target user has the given role.
+    function userHasRole(userId, role) {
+      return get(/databases/$(database)/documents/users/$(userId)).data.role == role;
+    }
+
+    // Checks if the document being accessed belongs to the logged-in user
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Event ownership check based on submitter identity.
+    // Supports both legacy UID and profile partnerId.
+    function isCurrentSubmitter(submittedBy) {
+      return isSignedIn() && (
+        submittedBy == request.auth.uid ||
+        submittedBy == currentPartnerId()
+      );
+    }
+
+    // Checks whether the current user owns the referenced event.
+    function ownsEvent(eventId) {
+      return isSignedIn() &&
+        eventId is string &&
+        isCurrentSubmitter(
+          get(/databases/$(database)/documents/events/$(eventId)).data.submittedBy
+        );
+    }
+
+
+    // --- COLLECTION RULES ---
+
+    match /users/{userId} {
+      // Allow any authenticated user to read user profiles
+      // This is needed for:
+      // - Role checks in isAdmin() and isPartner()
+      // - Querying admin users for notifications (web app)
+      // - Checking if email is registered during event booking (mobile app)
+      allow read: if isSignedIn();
+
+      // Only the owner or admin can write/update user profiles
+      allow write: if isOwner(userId) || isAdmin();
+
+      // Subcollection: Bookings
+      // Users book events through the mobile app and can cancel their bookings.
+      // Any signed-in user can read bookings (needed for partner/admin dashboards),
+      // but write/delete is still restricted to the booking owner or admin.
+      match /bookings/{bookingId} {
+        allow read: if isSignedIn();
+        allow write: if isOwner(userId);
+        allow delete: if isAdmin() || isOwner(userId);
+      }
+
+      // Subcollection: Bookmarks
+      // Users can bookmark events and learning videos
+      match /bookmarks/{bookmarkId} {
+        // Event owners need read access to gather interested users before updates/deletes.
+        allow read: if isAdmin() || isOwner(userId) || ownsEvent(resource.data.eventId);
+        allow write: if isAdmin() || isOwner(userId);
+      }
+
+      // Subcollection: Notifications (User-specific notifications)
+      // Created by cloud functions and notification service
+      match /notifications/{notificationId} {
+        allow read, update, delete: if isAdmin() || isOwner(userId);
+
+        // Allow a partner to create specific admin-facing notifications
+        // used by the event submission flow, without granting broad write access.
+        allow create: if
+          isAdmin() ||
+          isOwner(userId) ||
+          (
+            isPartner() &&
+            userHasRole(userId, 'admin') &&
+            request.resource.data.kind in [
+              'event_submitted_for_review',
+              'event_updated_for_review',
+              'event_cancelled_by_partner'
+            ] &&
+            request.resource.data.title is string &&
+            request.resource.data.body is string &&
+            request.resource.data.data is map &&
+            request.resource.data.read == false &&
+            request.resource.data.createdAt is timestamp
+          );
+      }
+    }
+
+    // Collection group compatibility for `collectionGroup("bookings")`.
+    // Mirror the same read rule: any signed-in user can read bookings.
+    match /{path=**}/bookings/{bookingId} {
+      allow read: if isSignedIn();
+    }
+
+    // Collection group compatibility for `collectionGroup("bookmarks")`.
+    // Allow event owners to read bookmarks tied to their events.
+    match /{path=**}/bookmarks/{bookmarkId} {
+      allow read: if isAdmin() ||
+        ownsEvent(resource.data.eventId) ||
+        (isSignedIn() && resource.data.userId == request.auth.uid);
+    }
+
+    // Admin settings collection
+    // Contains platform-wide settings
+    match /adminSettings/{settingId} {
+      // Anyone can read the 'platform' document (for app configuration)
+      // Only admins can read other settings or write any settings
+      allow read: if settingId == 'platform' || isAdmin();
+      allow write: if isAdmin();
+    }
+
+    // Events collection
+    // Contains all events created by partners and admins
+    match /events/{eventId} {
+      // All authenticated users can view events
+      allow read: if isSignedIn();
+
+      // Admins can create any event.
+      // Signed-in users can only create events owned by themselves.
+      allow create: if isAdmin() || isCurrentSubmitter(request.resource.data.submittedBy);
+
+      // Admins can update/delete any event.
+      // Signed-in users can update only their own events and cannot reassign ownership.
+      allow update: if isAdmin() || (
+        isCurrentSubmitter(resource.data.submittedBy) &&
+        isCurrentSubmitter(request.resource.data.submittedBy)
+      );
+
+      // Admins can delete any event.
+      // Partners can delete events they own by UID or partnerId.
+      allow delete: if isAdmin() ||
+        (isSignedIn() && (
+          resource.data.submittedBy == request.auth.uid ||
+          resource.data.submittedBy == currentPartnerId()
+        ));
+    }
+
+    // Learning videos collection
+    // Contains educational content managed by admins
+    match /learningVideos/{videoId} {
+      // All authenticated users can view learning videos
+      allow read: if isSignedIn();
+      // Only admins can create/update/delete learning videos
+      allow write: if isAdmin();
+    }
+
+    // Notification queue collection
+    // Used by the notification service to queue notifications for cloud functions
+    match /notificationQueue/{notificationId} {
+      // Admins can see/manage everything
+      // Users can read/update/delete their own notifications
+      allow read, update, delete: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      // Any authenticated user can create notifications (for event submissions, bookings, etc.)
+      allow create: if isSignedIn();
+    }
+
+    // Tickets collection
+    // Used by mobile app for QR code check-in system
+    // Admins scan QR codes and create ticket records
+    match /tickets/{ticketId} {
+      // Admins can read all tickets (for check-in validation)
+      allow read: if isAdmin();
+      // Only admins can create ticket records (during QR scan check-in)
+      allow create: if isAdmin();
+      // Prevent updates and deletes (tickets are immutable once created)
+      allow update, delete: if false;
+    }
+  }
+}

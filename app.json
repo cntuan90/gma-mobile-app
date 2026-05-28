@@ -12,7 +12,7 @@
     },
     "android": {
       "package": "com.gma.grow",
-      "versionCode": 14,
+      "versionCode": 16,
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/gma-app-logo.png",
         "backgroundColor": "#FBF0E4"

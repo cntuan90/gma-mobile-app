@@ -13,12 +13,12 @@ import {
   isMembersOnlyAccess,
 } from "@/utils/eventAccess";
 import {
+  addDoc,
   collection,
   doc,
   getDoc,
   getDocs,
   query,
-  runTransaction,
   serverTimestamp,
   where,
 } from "@react-native-firebase/firestore";
@@ -279,43 +279,21 @@ export default function BookingRoute() {
     if (dietaryOtherSelected && otherTrim) dietaryFields.dietaryOtherNote = otherTrim;
     if (dietarySummary) dietaryFields.dietaryRequirements = dietarySummary;
 
-    const bookingId = await runTransaction(db, async (transaction) => {
-      const eventRef = doc(db, "events", event.id);
-      const eventSnap = await transaction.get(eventRef);
-      if (!eventSnap.exists()) {
-        throw new Error("EVENT_MISSING");
-      }
-
-      const live = eventSnap.data() as Partial<EventDoc>;
-      const totalTicketsLive = Number(live.totalTickets ?? 0);
-      const capacityLimitLive =
-        Number.isFinite(totalTicketsLive) && totalTicketsLive > 0 ? totalTicketsLive : 0;
-      const soldLiveRaw = Number(live.ticketsSold ?? 0);
-      const soldLive = Number.isFinite(soldLiveRaw) ? soldLiveRaw : 0;
-
-      if (capacityLimitLive > 0) {
-        const remaining = Math.max(0, capacityLimitLive - soldLive);
-        if (remaining < tickets) {
-          throw new Error("SOLD_OUT");
-        }
-      }
-
-      transaction.update(eventRef, { ticketsSold: soldLive + tickets });
-
-      const bookingRef = doc(collection(db, "users", user.uid, "bookings"));
-      transaction.set(bookingRef, {
-        eventId: event.id,
-        eventTitle: event.title,
-        ticketCount: tickets,
-        totalPaid: totalPrice,
-        status: "confirmed",
-        createdAt: serverTimestamp(),
-        ...(Object.keys(dietaryFields).length ? dietaryFields : {}),
-        event: bookingEventSnapshot(event),
-      });
-
-      return bookingRef.id;
+    // Create booking doc. We do NOT update `events/{eventId}` from the client,
+    // because many projects restrict event writes to admins/partners only.
+    // `ticketsSold` is maintained server-side by Cloud Functions triggers.
+    const userBookingsRef = collection(db, "users", user.uid, "bookings");
+    const docRef = await addDoc(userBookingsRef, {
+      eventId: event.id,
+      eventTitle: event.title,
+      ticketCount: tickets,
+      totalPaid: totalPrice,
+      status: "confirmed",
+      createdAt: serverTimestamp(),
+      ...(Object.keys(dietaryFields).length ? dietaryFields : {}),
+      event: bookingEventSnapshot(event),
     });
+    const bookingId = docRef.id;
 
     try {
       await notifyBookingConfirmed(user.uid, event.id, event.title);
@@ -339,14 +317,7 @@ export default function BookingRoute() {
     } as any);
   } catch (error) {
     console.error("Booking Error:", error);
-    const msg = error instanceof Error ? error.message : "";
-    if (msg === "SOLD_OUT") {
-      Alert.alert("Event full", "Not enough tickets left for this event.");
-    } else if (msg === "EVENT_MISSING") {
-      Alert.alert("Event unavailable", "This event is no longer available.");
-    } else {
-      Alert.alert("Booking Failed", "Please try again.");
-    }
+    Alert.alert("Booking Failed", "Please try again.");
   } finally {
     setProcessing(false);
   }
