@@ -1,12 +1,10 @@
 import { AppHeader } from "@/components/AppHeader";
 import { colors } from "@/theme/ThemeProvider";
 import { INTEREST_TAGS, InterestKey } from "@/types/type";
-import {Ionicons, MaterialCommunityIcons} from "@expo/vector-icons";
+import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import React from "react";
 import {
-  ActivityIndicator,
-  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -29,12 +27,12 @@ interface SearchScreenUIProps {
   setShowPicker: (show: boolean) => void;
   handleApply: () => void;
   handleReset: () => void;
-  isAiLoading: boolean;
-  onAiSearch: (userQuery: string) => void;
+  isAiLoading: boolean; // Retained in props to match logic container without breaking types
+  onAiSearch: (userQuery: string) => void; // Retained in props to match logic container without breaking types
 }
 
 /**
- * @summary Renders search filters, AI hinting, and apply/reset controls for event discovery.
+ * @summary Renders search filters and apply/reset controls for event discovery.
  * @param query - Search query text.
  * @param setQuery - Query update callback.
  * @param selected - Selected interest tag map.
@@ -47,190 +45,170 @@ interface SearchScreenUIProps {
  * @param setShowPicker - Date picker visibility setter.
  * @param handleApply - Standard search apply callback.
  * @param handleReset - Filter reset callback.
- * @param isAiLoading - AI search loading state.
- * @param onAiSearch - AI search callback.
  * @throws {never} UI delegates side effects to callback props.
  * @Returns {React.JSX.Element} Search form screen.
  */
 export const SearchScreenUI: React.FC<SearchScreenUIProps> = ({
-  query,
-  setQuery,
-  selected,
-  toggleTag,
-  location,
-  setLocation,
-  date,
-  setDate,
-  showPicker,
-  setShowPicker,
-  handleApply,
-  handleReset,
-  isAiLoading,
-  onAiSearch,
-}) => {
+                                                                query,
+                                                                setQuery,
+                                                                selected,
+                                                                toggleTag,
+                                                                location,
+                                                                setLocation,
+                                                                date,
+                                                                setDate,
+                                                                showPicker,
+                                                                setShowPicker,
+                                                                handleApply,
+                                                                handleReset,
+                                                              }) => {
   /** When false, tag cloud is clipped to ~3 rows; tap "Show all" to reveal the rest. */
   const [showAllInterestTags, setShowAllInterestTags] = React.useState(false);
 
-  // Determine if the query looks like a natural sentence
-  const isLongQuery = query.trim().split(/\s+/).length > 4;
-
   return (
-    <SafeAreaView style={styles.safe}>
-      <AppHeader title="GMA Search" />
+      <SafeAreaView style={styles.safe}>
+        <AppHeader title="GMA Search" />
 
-      <Modal transparent visible={isAiLoading}>
-        <View style={styles.loadingOverlay}>
-          <ActivityIndicator size="large" color={colors.primary} />
-          <Text style={styles.loadingText}>Gemini is analyzing your request...</Text>
-        </View>
-      </Modal>
-
-      <ScrollView contentContainerStyle={styles.container}>
-        <View style={[styles.searchBar, isLongQuery && styles.searchBarAiActive]}>
-          <TextInput
-              value={query}
-              onChangeText={setQuery}
-              placeholder="Try: 'I love Japanese food in Hobart...'"
-              style={styles.searchInput}
-              placeholderTextColor={colors.darkGrey}
-              onSubmitEditing={() => (isLongQuery ? onAiSearch(query) : handleApply())}
-              returnKeyType="search"
-              multiline={false}
-          />
-          <Pressable
-              onPress={() => (isLongQuery ? onAiSearch(query) : handleApply())}
-              style={styles.searchIconButton}
-          >
-            <MaterialCommunityIcons
-                name={(isLongQuery ? "creation" : "magnify") as any}
-                size={24}
-                color={isLongQuery ? "#8A2BE2" : colors.primary}
+        <ScrollView contentContainerStyle={styles.container}>
+          {/* Unified Standard Search Bar */}
+          <View style={styles.searchBar}>
+            <TextInput
+                value={query}
+                onChangeText={setQuery}
+                placeholder="Try: 'Japanese food' or 'Hobart events'..."
+                style={styles.searchInput}
+                placeholderTextColor={colors.darkGrey}
+                onSubmitEditing={handleApply}
+                returnKeyType="search"
+                multiline={false}
             />
-          </Pressable>
-        </View>
-
-        {isLongQuery && (
-            <Text style={styles.aiHint}>✨ Natural language detected. Tap sparkles to use AI search.</Text>
-        )}
-
-        {/* Interest tags: ~3 rows visible by default; show all / show less for the rest */}
-        <Text style={styles.h1}>Interest Tags</Text>
-        <View
-          style={[
-            styles.tagsWrap,
-            !showAllInterestTags && styles.tagsWrapClipped,
-          ]}
-        >
-          {INTEREST_TAGS.map((t) => {
-            const active = selected[t.key];
-            return (
-              <Pressable
-                key={t.key}
-                onPress={() => toggleTag(t.key)}
-                style={[styles.tag, active && styles.tagActive]}
-              >
-                <Text
-                  style={[styles.tagText, active && styles.tagTextActive]}
-                >
-                  {t.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-        <Pressable
-          style={styles.showAllInterestsRow}
-          onPress={() => setShowAllInterestTags(!showAllInterestTags)}
-          accessibilityRole="button"
-          accessibilityState={{ expanded: showAllInterestTags }}
-          accessibilityLabel={
-            showAllInterestTags
-              ? "Show fewer interest tags"
-              : "Show all interest tags"
-          }
-        >
-          <Text style={styles.showAllInterestsText}>
-            {showAllInterestTags ? "Show less" : "Show all interests"}
-          </Text>
-          <Ionicons
-            name={showAllInterestTags ? "chevron-up" : "chevron-down"}
-            size={18}
-            color={colors.primary}
-          />
-        </Pressable>
-
-        {/* Location Input */}
-        <Text style={styles.h1}>Location</Text>
-        <TextInput
-          value={location}
-          onChangeText={setLocation}
-          placeholder="Enter location"
-          style={styles.input}
-          placeholderTextColor={colors.primary}
-        />
-        <Text style={styles.helper}>
-          (Google location autocomplete can be added next; this is a free-text
-          placeholder for now.)
-        </Text>
-
-        {/* Date Picker */}
-        <Text style={styles.h1}>Date</Text>
-        <View style={styles.dateRow}>
-          <Pressable
-            style={[styles.input, styles.dateField]}
-            onPress={() => setShowPicker(true)}
-          >
-            <Text style={styles.dateText}>
-              {date ? date.toLocaleDateString("en-CA") : "Select date"}
-            </Text>
-          </Pressable>
-          {date != null && (
-            <Pressable
-              onPress={() => {
-                setDate(null);
-                setShowPicker(false);
-              }}
-              style={styles.clearDateButton}
-              hitSlop={12}
-              accessibilityRole="button"
-              accessibilityLabel="Clear date filter"
-            >
-              <Ionicons
-                name="close-circle"
-                size={26}
-                color={colors.darkGrey}
+            <Pressable onPress={handleApply} style={styles.searchIconButton}>
+              <MaterialCommunityIcons
+                  name="magnify"
+                  size={24}
+                  color={colors.primary}
               />
             </Pressable>
-          )}
-        </View>
-        {showPicker && (
-          <DateTimePicker
-            value={date ?? new Date()}
-            mode="date"
-            display="default"
-            onChange={(_, selectedDate) => {
-              setShowPicker(false);
-              if (selectedDate) setDate(selectedDate);
-            }}
-          />
-        )}
+          </View>
 
-        <View style={styles.buttonRow}>
-          <Pressable
-            style={[styles.button, styles.applyButton]}
-            onPress={handleApply}
+          {/* Interest tags: ~3 rows visible by default; show all / show less for the rest */}
+          <Text style={styles.h1}>Interest Tags</Text>
+          <View
+              style={[
+                styles.tagsWrap,
+                !showAllInterestTags && styles.tagsWrapClipped,
+              ]}
           >
-            <Text style={styles.applyButton}>Apply</Text>
-          </Pressable>
+            {INTEREST_TAGS.map((t) => {
+              const active = selected[t.key];
+              return (
+                  <Pressable
+                      key={t.key}
+                      onPress={() => toggleTag(t.key)}
+                      style={[styles.tag, active && styles.tagActive]}
+                  >
+                    <Text
+                        style={[styles.tagText, active && styles.tagTextActive]}
+                    >
+                      {t.label}
+                    </Text>
+                  </Pressable>
+              );
+            })}
+          </View>
           <Pressable
-            style={[styles.button, styles.resetButton]}
-            onPress={handleReset}
+              style={styles.showAllInterestsRow}
+              onPress={() => setShowAllInterestTags(!showAllInterestTags)}
+              accessibilityRole="button"
+              accessibilityState={{ expanded: showAllInterestTags }}
+              accessibilityLabel={
+                showAllInterestTags
+                    ? "Show fewer interest tags"
+                    : "Show all interest tags"
+              }
           >
-            <Text style={styles.resetButton}>Reset</Text>
+            <Text style={styles.showAllInterestsText}>
+              {showAllInterestTags ? "Show less" : "Show all interests"}
+            </Text>
+            <Ionicons
+                name={showAllInterestTags ? "chevron-up" : "chevron-down"}
+                size={18}
+                color={colors.primary}
+            />
           </Pressable>
-        </View>
-      </ScrollView>
-    </SafeAreaView>
+
+          {/* Location Input */}
+          <Text style={styles.h1}>Location</Text>
+          <TextInput
+              value={location}
+              onChangeText={setLocation}
+              placeholder="Enter location"
+              style={styles.input}
+              placeholderTextColor={colors.primary}
+          />
+          <Text style={styles.helper}>
+            (Google location autocomplete can be added next; this is a free-text
+            placeholder for now.)
+          </Text>
+
+          {/* Date Picker */}
+          <Text style={styles.h1}>Date</Text>
+          <View style={styles.dateRow}>
+            <Pressable
+                style={[styles.input, styles.dateField]}
+                onPress={() => setShowPicker(true)}
+            >
+              <Text style={styles.dateText}>
+                {date ? date.toLocaleDateString("en-CA") : "Select date"}
+              </Text>
+            </Pressable>
+            {date != null && (
+                <Pressable
+                    onPress={() => {
+                      setDate(null);
+                      setShowPicker(false);
+                    }}
+                    style={styles.clearDateButton}
+                    hitSlop={12}
+                    accessibilityRole="button"
+                    accessibilityLabel="Clear date filter"
+                >
+                  <Ionicons
+                      name="close-circle"
+                      size={26}
+                      color={colors.darkGrey}
+                  />
+                </Pressable>
+            )}
+          </View>
+          {showPicker && (
+              <DateTimePicker
+                  value={date ?? new Date()}
+                  mode="date"
+                  display="default"
+                  onChange={(_, selectedDate) => {
+                    setShowPicker(false);
+                    if (selectedDate) setDate(selectedDate);
+                  }}
+              />
+          )}
+
+          <View style={styles.buttonRow}>
+            <Pressable
+                style={[styles.button, styles.applyButton]}
+                onPress={handleApply}
+            >
+              <Text style={styles.applyButton}>Apply</Text>
+            </Pressable>
+            <Pressable
+                style={[styles.button, styles.resetButton]}
+                onPress={handleReset}
+            >
+              <Text style={styles.resetButton}>Reset</Text>
+            </Pressable>
+          </View>
+        </ScrollView>
+      </SafeAreaView>
   );
 };
 
@@ -242,7 +220,6 @@ const styles = StyleSheet.create({
 
   container: {
     padding: 20,
-    // Small bottom padding; SafeArea handles device/tab bar inset.
     paddingBottom: 12,
   },
 
@@ -257,26 +234,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.textOnPrimary,
   },
 
-  searchBarAiActive: {
-    borderColor: "#8A2BE2", // Purple for AI
-    backgroundColor: "#FDF5FF",
-    borderWidth: 2,
-  },
-  loadingOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(255,255,255,0.9)',
-    justifyContent: 'center',
-    alignItems: 'center'
-  },
   searchIconButton: { padding: 4 },
-  aiHint: {
-    fontSize: 12,
-    color: "#8A2BE2",
-    marginTop: 8,
-    marginLeft: 16,
-    fontWeight: "600"
-  },
-  loadingText: { marginTop: 15, fontSize: 16, color: "#8A2BE2", fontWeight: "600" },
 
   searchInput: {
     flex: 1,
